@@ -28,6 +28,7 @@ export default function Stukken() {
   const invoer = useRef<HTMLInputElement>(null)
   const [woord, setWoord] = useState<WoordBestand[]>([])
   const [inkort, setInkort] = useState<string | null>(null)
+  const [overgeslagen, setOvergeslagen] = useState<string[]>([])
 
   const verwerk = useCallback(async (stuk: Stuk) => {
     const naamBevindingen = controleerBestandsnaam(stuk.naam)
@@ -58,9 +59,10 @@ export default function Stukken() {
     }
   }
 
-  function voegToe(lijst: FileList | null) {
+  async function voegToe(lijst: FileList | null) {
     if (!lijst?.length) return
-    const alle = [...lijst]
+    const { alle, overgeslagen } = await pakUit([...lijst])
+    setOvergeslagen(overgeslagen)
     const isWoord = (f: File) => /\.docx$/i.test(f.name)
     if (alle.some(isWoord)) woordToe(alle.filter(isWoord))
     const pdfs = alle.filter((f) => !isWoord(f))
@@ -185,13 +187,16 @@ export default function Stukken() {
         onDragLeave={() => setSlepen(false)}
         onDrop={(e) => { e.preventDefault(); setSlepen(false); voegToe(e.dataTransfer.files) }}
       >
-        <input ref={invoer} type="file" accept="application/pdf,.pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple hidden onChange={(e) => { voegToe(e.target.files); e.target.value = '' }} />
+        <input ref={invoer} type="file" accept="application/pdf,.pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.zip,application/zip" multiple hidden onChange={(e) => { voegToe(e.target.files); e.target.value = '' }} />
         <div className="neerzet-tekst">
-          <p className="neerzet-titel">{stukken.length ? 'Meer bestanden toevoegen' : 'Sleep pdf- of Word-bestanden hierheen'}</p>
+          <p className="neerzet-titel">{stukken.length ? 'Meer bestanden toevoegen' : 'Sleep pdf- of Word-bestanden hierheen, of een zip'}</p>
           <p className="neerzet-sub">De bestanden worden alleen in deze browser gelezen. Er wordt niets geüpload of bewaard.</p>
         </div>
         <button className="knop" onClick={() => invoer.current?.click()}>Kies bestanden</button>
       </div>
+      {overgeslagen.length > 0 && (
+        <p className="melding let-op" role="status">Niet meegenomen, want geen pdf of Word-bestand: {overgeslagen.join(', ')}.</p>
+      )}
 
       {woord.length > 0 && (
         <section className="blok" aria-labelledby="woord-kop">
@@ -360,4 +365,39 @@ function StukRegel({ stuk, tab, open, onOpen, onSoort, onWeg, onInkort }: { stuk
       )}
     </li>
   )
+}
+
+// Een zip wordt in de browser uitgepakt; alleen pdf- en Word-bestanden gaan door. De rest wordt gemeld.
+async function pakUit(lijst: File[]): Promise<{ alle: File[]; overgeslagen: string[] }> {
+  const alle: File[] = []
+  const overgeslagen: string[] = []
+  const bruikbaar = (naam: string) => /\.(pdf|docx)$/i.test(naam)
+  for (const f of lijst) {
+    if (/\.zip$/i.test(f.name)) {
+      try {
+        const { unzipSync } = await import('fflate')
+        const inhoud = unzipSync(new Uint8Array(await f.arrayBuffer()))
+        for (const [pad, bytes] of Object.entries(inhoud)) {
+          const naam = utf8Naam(pad.split('/').pop() ?? '')
+          if (!naam || pad.endsWith('/') || pad.startsWith('__MACOSX/') || naam.startsWith('.')) continue
+          if (bruikbaar(naam)) alle.push(new File([bytes as BlobPart], naam, { type: /\.pdf$/i.test(naam) ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }))
+          else overgeslagen.push(naam)
+        }
+      } catch {
+        overgeslagen.push(`${f.name} (zip kon niet worden uitgepakt)`)
+      }
+    } else if (bruikbaar(f.name)) alle.push(f)
+    else overgeslagen.push(f.name)
+  }
+  return { alle, overgeslagen }
+}
+
+// Zips zonder UTF-8-vlag (o.a. Linux, oudere Mac) geven namen als latin1; probeer ze als UTF-8 te lezen.
+function utf8Naam(naam: string): string {
+  if (![...naam].every((c) => c.charCodeAt(0) < 256) || !/[\u0080-\u00ff]/.test(naam)) return naam
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(naam, (c) => c.charCodeAt(0)))
+  } catch {
+    return naam
+  }
 }
