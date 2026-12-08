@@ -2,7 +2,7 @@
 // Proefversie: alleen voor verzonnen of geanonimiseerde stukken, want de tekst gaat naar Anthropic.
 // Claude past niets aan: hij geeft per passage een voorstel, de advocaat kiest wat hij overneemt.
 //
-// Nodig in Vercel (project de-rol): ANTHROPIC_API_KEY.
+// Nodig in Vercel (project de-rol): ANTHROPIC_API_KEY (Abraham zette hem op 8 dec 2026 als 'DeRol'; beide namen werken).
 // Optioneel: ANTHROPIC_WORKSPACE_ID (als de sleutel niet aan één werkruimte vastzit) en
 // DE_ROL_TOEGANGSCODE (alleen dan wordt om een code gevraagd; Abraham koos op 8 dec 2026 voor geen code).
 import Anthropic from "@anthropic-ai/sdk";
@@ -62,10 +62,12 @@ function codeKlopt(gegeven) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+const SLEUTEL = () => process.env.ANTHROPIC_API_KEY || process.env.DeRol || "";
+
 export default async function handler(req, res) {
   res.setHeader("cache-control", "no-store");
   if (req.method !== "POST") return res.status(405).json({ fout: "alleen POST" });
-  if (!process.env.ANTHROPIC_API_KEY) return res.status(503).json({ fout: "geen_sleutel", uitleg: "Er is nog geen API-sleutel ingesteld voor De Rol." });
+  if (!SLEUTEL()) return res.status(503).json({ fout: "geen_sleutel", uitleg: "Er is nog geen API-sleutel ingesteld voor De Rol." });
 
   let body;
   try { body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {}; } catch { return res.status(400).json({ fout: "ongeldige aanvraag" }); }
@@ -76,7 +78,7 @@ export default async function handler(req, res) {
   const mate = MATE[body.mate] ? body.mate : "licht";
 
   const client = new Anthropic({
-    apiKey: process.env.ANTHROPIC_API_KEY,
+    apiKey: SLEUTEL(),
     defaultHeaders: process.env.ANTHROPIC_WORKSPACE_ID ? { "anthropic-workspace-id": process.env.ANTHROPIC_WORKSPACE_ID } : undefined,
     timeout: 280_000,
     maxRetries: 1,
