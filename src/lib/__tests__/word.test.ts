@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
-import { pasWordAan } from '../word'
+import { controleerWord, pasWordAan } from '../word'
 
 function docx(document: string, styles: string) {
   return zipSync({
@@ -44,5 +44,17 @@ describe('Word-opmaak volgens art. 2.13', () => {
     const r = await pasWordAan(bytes)
     expect(r.wijzigingen).toEqual([])
     expect(r.bytes).toBe(bytes)
+  })
+
+  test('alleen het geaccepteerde onderdeel wordt aangepast', async () => {
+    const doc = `<w:document ${W}><w:body><w:p><w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:t>x</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="850" w:right="1418" w:bottom="1418" w:left="1418"/></w:sectPr></w:body></w:document>`
+    const bytes = docx(doc, `<w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>`)
+    expect(await controleerWord(bytes)).toEqual(['marge', 'letter'])
+    const r = await pasWordAan(bytes, ['marge'])
+    expect(r.wijzigingen).toEqual(['marges naar 2,5 cm'])
+    const d = strFromU8(unzipSync(r.bytes)['word/document.xml'])
+    expect(d).toContain('w:top="1418"')
+    expect(d).toContain('<w:sz w:val="18"/>') // letter nog niet geaccepteerd
+    expect(await controleerWord(r.bytes)).toEqual(['letter'])
   })
 })

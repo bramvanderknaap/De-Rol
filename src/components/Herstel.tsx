@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react'
 import { leesProductienaam } from '../lib/bestandsnaam'
 import { download, herstelPdf, losNummer, omschrijvingUit, maakZip, MAX_BYTES, nummerProducties, productieNaam, productieoverzicht, schoneNaam, type Herstelde } from '../lib/herstel'
 import type { Stuk } from '../lib/types'
+import type { Onderdeel } from '../lib/word'
+import type { WoordBestand } from './Stukken'
 
 type Actie = 'naam' | 'beveiliging' | 'pdfa' | 'ocr' | 'grootte'
 export type Plan = { stuk: Stuk; naam: string; acties: Actie[] }
@@ -26,13 +28,29 @@ const VOORSTEL: Record<Actie, string> = {
 const VOLGORDE_ACTIE: Actie[] = ['beveiliging', 'naam', 'ocr', 'pdfa', 'grootte']
 
 type Item = { plan: Plan; actie: Actie; key: string }
+type WoordItem = { w: WoordBestand; onderdeel: Onderdeel; key: string }
 
-export default function Herstel({ stukken, partij, onPartij, onVervang, onWis }: {
+// Opmaak van een Word-bestand (art. 2.13).
+const WOORD_PROBLEEM: Record<Onderdeel, string> = {
+  pagina: 'Paginaformaat is geen A4',
+  marge: 'Marges kleiner dan 2,5 cm',
+  letter: 'Lettergrootte kleiner dan 11 punt',
+  regel: 'Regelafstand kleiner dan 1',
+}
+const WOORD_VOORSTEL: Record<Onderdeel, string> = {
+  pagina: 'Paginaformaat naar A4',
+  marge: 'Marges naar 2,5 cm',
+  letter: 'Lopende tekst naar 11 punt (voetnoten blijven zoals ze zijn)',
+  regel: 'Regelafstand naar minimaal 1',
+}
+
+export default function Herstel({ stukken, woord, partij, onPartij, onVervang, onWoord, onWis }: {
   stukken: Stuk[]
+  woord: WoordBestand[]
   partij: 'EIS' | 'GED'
-  woordAangepast?: boolean
   onPartij: (p: 'EIS' | 'GED') => void
   onVervang: (oud: Stuk, nieuw: { bestand: File; hersteld: string[] }[]) => void
+  onWoord: (id: string, onderdelen: Onderdeel[]) => Promise<void>
   onWis: () => void
 }) {
   // null = De Rol kiest zelf: nummeren als de nummering niet klopt.
@@ -104,6 +122,8 @@ export default function Herstel({ stukken, partij, onPartij, onVervang, onWis }:
   // Elke aanpassing is een eigen regel; volgorde: per bestand, beveiliging eerst.
   const items: Item[] = useMemo(() => plannen.flatMap((p) =>
     [...p.acties].sort((a, b) => VOLGORDE_ACTIE.indexOf(a) - VOLGORDE_ACTIE.indexOf(b)).map((actie) => ({ plan: p, actie, key: `${p.stuk.id}:${actie}` }))), [plannen])
+  const woordItems: WoordItem[] = useMemo(() => woord.flatMap((w) => (w.bezig || w.fout ? [] : (w.open ?? []).map((onderdeel) => ({ w, onderdeel, key: `${w.id}:${onderdeel}` })))), [woord])
+  const totaal = items.length + woordItems.length
 
   function schuif(id: string, richting: -1 | 1) {
     const ids = producties.map((p) => p.id)
@@ -115,9 +135,15 @@ export default function Herstel({ stukken, partij, onPartij, onVervang, onWis }:
   }
 
   // Voert de gekozen aanpassingen uit, per bestand in één keer. Beveiliging gaat altijd mee: een beveiligd bestand kan anders niet worden aangepast.
-  async function accepteer(gekozen: Item[]) {
+  async function accepteer(gekozen: Item[], woordGekozen: WoordItem[] = []) {
     setBezig(true)
     setMelding(null)
+    const perWoord = new Map<string, Onderdeel[]>()
+    for (const it of woordGekozen) perWoord.set(it.w.id, [...(perWoord.get(it.w.id) ?? []), it.onderdeel])
+    for (const [id, onderdelen] of perWoord) {
+      setActief(onderdelen.map((o) => `${id}:${o}`))
+      await onWoord(id, onderdelen)
+    }
     const perStuk = new Map<string, { plan: Plan; acties: Set<Actie> }>()
     for (const it of gekozen) {
       const r = perStuk.get(it.plan.stuk.id) ?? { plan: it.plan, acties: new Set<Actie>() }
@@ -153,6 +179,7 @@ export default function Herstel({ stukken, partij, onPartij, onVervang, onWis }:
     setVoortgang(null)
     setVraagWachtwoord(nodig)
     setEigenNaam((n) => Object.fromEntries(Object.entries(n).filter(([id]) => !perStuk.has(id) || nodig[id])))
+    gelukt += perWoord.size
     const delen = [gelukt ? `${gelukt === 1 ? 'Aanpassing' : 'Aanpassingen'} doorgevoerd; ${gelukt === 1 ? 'het bestand is' : 'de bestanden zijn'} opnieuw gecontroleerd.` : '', Object.keys(nodig).length ? 'Vul het wachtwoord in en klik nog een keer op Accepteren.' : '', ...fouten]
     setMelding(delen.filter(Boolean).join(' '))
     setBezig(false)
@@ -162,6 +189,7 @@ export default function Herstel({ stukken, partij, onPartij, onVervang, onWis }:
     setBezig(true)
     const bestanden: Herstelde[] = []
     for (const s of stukken) bestanden.push({ naam: s.naam, bytes: new Uint8Array(await s.bestand.arrayBuffer()) })
+    for (const w of woord) if (w.bytes && w.aangepast.length) bestanden.push({ naam: w.naam.replace(/\.docx$/i, ' (aangepast).docx'), bytes: w.bytes })
     // Eén regel per productie; delen samen, met opgetelde pagina's.
     const rijen = new Map<number, { nummer: number; omschrijving: string; paginas?: number }>()
     for (const s of producties) {
@@ -179,25 +207,25 @@ export default function Herstel({ stukken, partij, onPartij, onVervang, onWis }:
     setBezig(false)
   }
 
-  const bezigControle = stukken.some((s) => s.bezig)
+  const bezigControle = stukken.some((s) => s.bezig) || woord.some((w) => w.bezig)
   const overig = klaar.reduce((n, s) => n + s.bevindingen.filter((b) => b.status === 'fout' || b.status === 'let-op').length, 0)
-  const aangepast = klaar.some((s) => s.hersteld?.length)
+  const aangepast = klaar.some((s) => s.hersteld?.length) || woord.some((w) => w.aangepast.length)
 
   return (
     <section className="kaart herstel" aria-labelledby="herstel-kop" aria-live="polite">
       {bezigControle ? (
         <>
-          <h2 id="herstel-kop" className="kaart-titel">Bezig met controleren ({klaar.length} van {stukken.length})</h2>
+          <h2 id="herstel-kop" className="kaart-titel">Bezig met controleren ({klaar.length + woord.filter((w) => !w.bezig).length} van {stukken.length + woord.length})</h2>
           <p className="kaart-sub">Dit duurt een paar seconden per bestand.</p>
         </>
-      ) : items.length > 0 ? (
+      ) : totaal > 0 ? (
         <>
           <div className="aanp-kop">
             <div>
-              <h2 id="herstel-kop" className="kaart-titel">Voorgestelde aanpassingen <span className="aantal">{items.length}</span></h2>
+              <h2 id="herstel-kop" className="kaart-titel">Voorgestelde aanpassingen <span className="aantal">{totaal}</span></h2>
               <p className="kaart-sub">Dit voldoet niet aan het procesreglement. Accepteer de aanpassingen een voor een of allemaal tegelijk. Je originelen blijven ongewijzigd.</p>
             </div>
-            <button className="knop groot" onClick={() => accepteer(items)} disabled={bezig} title={`Accepteer alle ${items.length} aanpassingen`}>{bezig && actief.length > 1 ? 'Bezig…' : 'Pls fix!'}<span className="sr"> Accepteer alle {items.length} aanpassingen</span></button>
+            <button className="knop groot" onClick={() => accepteer(items, woordItems)} disabled={bezig} title={`Accepteer alle ${totaal} aanpassingen`}>{bezig && actief.length > 1 ? 'Bezig…' : 'Pls fix!'}<span className="sr"> Accepteer alle {totaal} aanpassingen</span></button>
           </div>
 
           {producties.length > 0 && items.some((it) => it.actie === 'naam') && (
@@ -223,6 +251,16 @@ export default function Herstel({ stukken, partij, onPartij, onVervang, onWis }:
           )}
 
           <ul className="aanp-lijst">
+            {woordItems.map((it) => (
+              <li key={it.key} className="aanp">
+                <div className="aanp-tekst">
+                  <p className="aanp-probleem"><span className="stip fout" aria-hidden="true" />{WOORD_PROBLEEM[it.onderdeel]}</p>
+                  <p className="aanp-bestand">{it.w.naam}</p>
+                  <div className="aanp-voorstel"><span>{WOORD_VOORSTEL[it.onderdeel]}</span></div>
+                </div>
+                <button className="knop stil klein" onClick={() => accepteer([], [it])} disabled={bezig}>{actief.includes(it.key) ? 'Bezig…' : 'Accepteren'}</button>
+              </li>
+            ))}
             {items.map((it) => {
               const p = it.plan
               const i = producties.indexOf(p.stuk)
@@ -278,7 +316,7 @@ export default function Herstel({ stukken, partij, onPartij, onVervang, onWis }:
 
       {!bezigControle && (
         <div className="herstel-knoppen">
-          <button className={`knop${items.length ? ' stil' : ' groot'}`} onClick={downloadAlles} disabled={bezig}>Download als zip</button>
+          <button className={`knop${totaal ? ' stil' : ' groot'}`} onClick={downloadAlles} disabled={bezig}>Download als zip</button>
           <button className="tekstknop" onClick={onWis} disabled={bezig}>Opnieuw beginnen</button>
           {overig > 0 && <span className="klein aanp-overig">Overige punten, zoals opmaak, zie je per bestand hieronder.</span>}
         </div>
