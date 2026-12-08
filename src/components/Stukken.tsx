@@ -163,7 +163,7 @@ export default function Stukken() {
     <div className="stukken">
       <section className="intro">
         <h1>Stukken controleren</h1>
-        <p className="lead">Sleep je processtuk en producties hierheen. De Rol controleert ze op de eisen van het procesreglement en maakt ze waar mogelijk zelf indieningsklaar.</p>
+        <p className="lead">Sleep je processtuk en producties hierheen. De Rol controleert ze op de eisen van het procesreglement en stelt aanpassingen voor waar iets niet voldoet.</p>
       </section>
 
       <div
@@ -187,7 +187,7 @@ export default function Stukken() {
       {stukken.length === 0 && woord.length === 0 && (
         <ol className="stappen">
           <li><span className="stap-nr">1</span><div><p className="stap-titel">Controleren</p><p>PDF/A, 25 MB, beveiliging, tekstlaag, bestandsnaam, opmaak en de nummering van producties.</p></div></li>
-          <li><span className="stap-nr">2</span><div><p className="stap-titel">Pls fix!</p><p>Met één knop: namen, nummering, beveiliging, PDF/A, tekstherkenning en te grote bestanden.</p></div></li>
+          <li><span className="stap-nr">2</span><div><p className="stap-titel">Aanpassingen accepteren</p><p>Wat niet voldoet, staat direct onder je bestanden met een voorstel. Accepteer een voor een, of alles tegelijk met Pls fix!</p></div></li>
           <li><span className="stap-nr">3</span><div><p className="stap-titel">Downloaden</p><p>Alles in één zip, met het productieoverzicht erbij. Je originelen blijven ongewijzigd.</p></div></li>
         </ol>
       )}
