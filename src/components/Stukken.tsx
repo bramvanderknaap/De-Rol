@@ -25,6 +25,7 @@ export default function Stukken() {
   const [open, setOpen] = useState<string | null>(null)
   const [gekopieerd, setGekopieerd] = useState(false)
   const invoer = useRef<HTMLInputElement>(null)
+  const [woord, setWoord] = useState<WoordBestand[]>([])
 
   const verwerk = useCallback(async (stuk: Stuk) => {
     const naamBevindingen = controleerBestandsnaam(stuk.naam)
@@ -41,9 +42,28 @@ export default function Stukken() {
     }
   }, [])
 
+  async function woordToe(bestanden: File[]) {
+    const { pasWordAan } = await import('../lib/word')
+    for (const f of bestanden) {
+      const id = `w${++teller}`
+      setWoord((w) => [...w, { id, naam: f.name, bezig: true }])
+      try {
+        const r = await pasWordAan(new Uint8Array(await f.arrayBuffer()))
+        setWoord((w) => w.map((x) => (x.id === id ? { ...x, bezig: false, wijzigingen: r.wijzigingen, bytes: r.bytes } : x)))
+      } catch {
+        setWoord((w) => w.map((x) => (x.id === id ? { ...x, bezig: false, fout: 'Dit Word-bestand kon niet worden gelezen.' } : x)))
+      }
+    }
+  }
+
   function voegToe(lijst: FileList | null) {
     if (!lijst?.length) return
-    const nieuw: Stuk[] = [...lijst].map((f) => ({
+    const alle = [...lijst]
+    const isWoord = (f: File) => /\.docx$/i.test(f.name)
+    if (alle.some(isWoord)) woordToe(alle.filter(isWoord))
+    const pdfs = alle.filter((f) => !isWoord(f))
+    if (!pdfs.length) return
+    const nieuw: Stuk[] = pdfs.map((f) => ({
       id: `s${++teller}`,
       bestand: f,
       naam: f.name,
@@ -162,13 +182,26 @@ export default function Stukken() {
         onDragLeave={() => setSlepen(false)}
         onDrop={(e) => { e.preventDefault(); setSlepen(false); voegToe(e.dataTransfer.files) }}
       >
-        <input ref={invoer} type="file" accept="application/pdf,.pdf" multiple hidden onChange={(e) => { voegToe(e.target.files); e.target.value = '' }} />
+        <input ref={invoer} type="file" accept="application/pdf,.pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple hidden onChange={(e) => { voegToe(e.target.files); e.target.value = '' }} />
         <div className="neerzet-tekst">
-          <p className="neerzet-titel">{stukken.length ? 'Meer bestanden toevoegen' : 'Sleep pdf-bestanden hierheen'}</p>
+          <p className="neerzet-titel">{stukken.length ? 'Meer bestanden toevoegen' : 'Sleep pdf- of Word-bestanden hierheen'}</p>
           <p className="neerzet-sub">De bestanden worden alleen in deze browser gelezen. Er wordt niets geüpload of bewaard.</p>
         </div>
         <button className="knop" onClick={() => invoer.current?.click()}>Kies bestanden</button>
       </div>
+
+      {woord.length > 0 && (
+        <section className="blok" aria-labelledby="woord-kop">
+          <div className="blok-kop">
+            <h2 id="woord-kop">Word-bestanden: opmaak volgens art. 2.13</h2>
+            <button className="knop stil" onClick={() => setWoord([])}>Wissen</button>
+          </div>
+          <ul className="stuklijst woord-lijst">
+            {woord.map((w) => <WoordRegel key={w.id} w={w} />)}
+          </ul>
+          <p className="klein">De Rol maakt alleen te kleine marges, letters en regelafstanden groter (A4, 2,5 cm, 11 punt, regelafstand 1). Voetnoten en kop- en voetteksten blijven zoals ze zijn. Open het aangepaste bestand in Word, kijk of de opmaak goed is, en sla het op als pdf met de optie PDF/A.</p>
+        </section>
+      )}
 
       {stukken.length > 0 && (
         <>
@@ -244,12 +277,33 @@ export default function Stukken() {
             <div><dt>Elk bestand</dt><dd>PDF/A, maximaal 25 MB, niet beveiligd, een doorzoekbare tekstlaag en een bestandsnaam zonder accenten of symbolen.</dd></div>
             <div><dt>Processtukken</dt><dd>A4, marges van 2,5 cm, 11 punt, regelafstand minimaal 1. Boven 10 pagina's een samenvatting en tussenkopjes, boven 25 pagina's een toelichting op de omvang (art. 2.13).</dd></div>
             <div><dt>Producties</dt><dd>Naam volgens bijlage II, een eigen doorlopende nummering per partij, en of elk nummer in het processtuk wordt genoemd (art. 2.14).</dd></div>
+            <div><dt>Word</dt><dd>Sleep je het Word-bestand van een processtuk erin, dan zet De Rol de opmaak goed: A4, marges van 2,5 cm, 11 punt en regelafstand 1.</dd></div>
             <div><dt>Herstellen</dt><dd>Namen zonder accenten en volgens bijlage II, producties doorlopend nummeren, beveiliging verwijderen, omzetten naar PDF/A, tekst herkennen in scans (OCR) en te grote bestanden splitsen of verkleinen. Je downloadt alles in één zip, met het productieoverzicht erbij.</dd></div>
           </dl>
           <p className="klein">Een bestand met "productie" in de naam wordt als productie behandeld, de rest als processtuk. Je kunt dat per bestand wijzigen.</p>
         </section>
       )}
     </div>
+  )
+}
+
+type WoordBestand = { id: string; naam: string; bezig: boolean; wijzigingen?: string[]; bytes?: Uint8Array; fout?: string }
+
+function WoordRegel({ w }: { w: WoordBestand }) {
+  async function haal() {
+    const { download } = await import('../lib/herstel')
+    download(new Blob([w.bytes! as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), w.naam.replace(/\.docx$/i, ' (aangepast).docx'))
+  }
+  return (
+    <li className="woord">
+      <div>
+        <p className="stuk-naam">{w.naam}</p>
+        <p className="klein">
+          {w.bezig ? 'Bezig…' : w.fout ? w.fout : w.wijzigingen!.length ? `Aangepast: ${w.wijzigingen!.join(', ')}.` : 'De opmaak voldoet al: niets aangepast.'}
+        </p>
+      </div>
+      {!w.bezig && !w.fout && w.wijzigingen!.length > 0 && <button className="knop" onClick={haal}>Download aangepast</button>}
+    </li>
   )
 }
 

@@ -96,6 +96,11 @@ export async function zetPdfA(doc: Doc, titel?: string, nu = new Date()): Promis
   })
   doc.catalog.set(PDFName.of('OutputIntents'), ctx.obj([ctx.register(intent)]))
 
+  // Openingsactie (bijvoorbeeld "open op pagina 1") en extra acties weg: niet nodig voor een processtuk,
+  // en acties zijn in PDF/A beperkt toegestaan.
+  doc.catalog.delete(PDFName.of('OpenAction'))
+  doc.catalog.delete(PDFName.of('AA'))
+
   const id = crypto.getRandomValues(new Uint8Array(16))
   ctx.trailerInfo.ID = ctx.obj([PDFHexString.of(hex(id)), PDFHexString.of(hex(id))])
 

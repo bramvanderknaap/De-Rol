@@ -593,3 +593,6 @@ button.kenmerk.schakel { font: inherit; font-size: 0.78rem; background: transpar
 button.kenmerk.schakel.aan { text-decoration: none; color: var(--inkt); border-style: solid; background: var(--griffie-zacht); }
 button.kenmerk.schakel:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .kenmerk-keuze { font-size: 0.78rem; padding: 0.15rem 0.4rem; }
+.woord { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem; align-items: center; padding: 0.9rem 1.1rem; }
+.woord + .woord { border-top: 1px solid var(--lijn-zacht); }
+.woord-lijst { margin-bottom: 0.7rem; }
