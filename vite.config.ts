@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readdirSync } from 'node:fs'
+import { readdirSync, statSync } from 'node:fs'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 
@@ -10,7 +10,9 @@ function offline(): Plugin {
     name: 'de-rol-offline',
     apply: 'build',
     generateBundle(_, bundle) {
-      const publiek = readdirSync('public').filter((f) => f !== 'sw.js')
+      // De OCR-bestanden (public/ocr, ruim 7 MB) niet vooraf bewaren: die haalt de browser pas op als je OCR gebruikt,
+      // en bewaart ze dan alsnog voor offline gebruik.
+      const publiek = readdirSync('public').filter((f) => f !== 'sw.js' && statSync(`public/${f}`).isFile())
       const bestanden = ['/', ...publiek.map((f) => '/' + f), ...Object.keys(bundle).filter((f) => f !== 'index.html').map((f) => '/' + f)]
       const versie = createHash('sha256').update(bestanden.join('\n')).digest('hex').slice(0, 12)
       const code = `// Gemaakt bij de build (vite.config.ts). Niet met de hand aanpassen.

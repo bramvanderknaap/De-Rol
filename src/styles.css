@@ -550,3 +550,66 @@ select, input[type='date'] {
 @media (prefers-reduced-transparency: reduce) {
   .kop { background: var(--papier); backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
+
+/* ---------- herstellen ---------- */
+.herstel-vak { background: var(--vlak); border: 1px solid var(--lijn); border-radius: 2px; padding: 1.1rem 1.25rem 1.25rem; display: grid; gap: 1rem; }
+.herstel-instelling { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.5rem; }
+.vink { display: inline-flex; align-items: center; gap: 0.55rem; cursor: pointer; }
+.vink input { width: 1.05rem; height: 1.05rem; accent-color: var(--griffie); }
+input.nummer { width: 4.5rem; }
+.herstel input:not([type='checkbox']) {
+  font: inherit; color: var(--inkt); background: var(--papier); border: 1px solid var(--lijn-sterk); border-radius: 2px; padding: 0.35rem 0.55rem; min-width: 0;
+}
+.herstel input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.herstel-lijst { list-style: none; margin: 0; padding: 0; display: grid; }
+.herstel-regel { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.4rem 1rem; padding: 0.75rem 0; border-top: 1px solid var(--lijn-zacht); align-items: center; }
+.herstel-regel:first-child { border-top: 0; padding-top: 0; }
+.herstel-namen { display: grid; gap: 0.3rem; min-width: 0; }
+.herstel-namen .oud { color: var(--inkt-3); font-size: 0.9rem; text-decoration: line-through; text-decoration-thickness: 1px; overflow-wrap: anywhere; }
+.herstel-namen .nieuw { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.5rem; }
+.pijl { color: var(--inkt-3); }
+.herstel-wat { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.4rem; }
+.kenmerk { font-size: 0.78rem; letter-spacing: 0.02em; padding: 0.15rem 0.5rem; border: 1px solid var(--lijn-sterk); border-radius: 2px; color: var(--inkt-2); white-space: nowrap; }
+.schuif { display: inline-flex; gap: 0.2rem; }
+.klein-knop { padding: 0.2rem 0.55rem; min-height: 0; }
+.herstel-regel .wachtwoord { grid-column: 1 / -1; }
+.herstel-knoppen { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.herstel-melding { font-weight: 700; }
+.herstel-zelf { border-top: 1px solid var(--lijn); padding-top: 0.9rem; }
+.herstel-zelf ul { margin: 0.4rem 0 0; padding-left: 1.1rem; display: grid; gap: 0.3rem; color: var(--inkt-2); }
+.hersteld-door { font-size: 0.9rem; color: var(--ok); margin-bottom: 0.7rem; }
+.hersteld-teken { font-size: 0.75rem; color: var(--ok); letter-spacing: 0.04em; text-transform: uppercase; margin-left: 0.4rem; }
+@media (max-width: 640px) {
+  .herstel-regel { grid-template-columns: 1fr; }
+  .herstel-wat { justify-content: flex-start; }
+}
+
+/* ---------- tekstvoorstellen dagvaarding ---------- */
+.voorstel { margin-top: 0.7rem; border-left: 2px solid var(--inkt); background: var(--vlak); padding: 0.7rem 0.9rem; max-width: 46rem; }
+.voorstel-kop { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 0.35rem; }
+.voorstel-label { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--inkt-3); }
+.voorstel-tekst { white-space: pre-line; line-height: 1.5; }
+button.kenmerk.schakel { font: inherit; font-size: 0.78rem; background: transparent; cursor: pointer; text-decoration: line-through; color: var(--inkt-3); border-style: dashed; }
+button.kenmerk.schakel.aan { text-decoration: none; color: var(--inkt); border-style: solid; background: var(--griffie-zacht); }
+button.kenmerk.schakel:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.kenmerk-keuze { font-size: 0.78rem; padding: 0.15rem 0.4rem; }
+.woord { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem; align-items: center; padding: 0.9rem 1.1rem; }
+.woord + .woord { border-top: 1px solid var(--lijn-zacht); }
+.woord-lijst { margin-bottom: 0.7rem; }
+
+/* Inkorten (proefversie met Claude) */
+.inkorten-vak { display: grid; gap: 1rem; max-width: 52rem; }
+.inkorten-let-op { border-left: 2px solid var(--let-op); background: var(--let-op-zacht); padding: 0.7rem 0.9rem; font-size: 0.95rem; line-height: 1.5; }
+.inkorten-vraag { display: grid; gap: 0.9rem; justify-items: start; }
+.inkorten-stand .stand { font-size: 1.05rem; }
+.inkorten-knoppen { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.voorstellen { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; counter-reset: voorstel; }
+.voorstel-regel { border: 1px solid var(--lijn); border-left: 2px solid var(--lijn-sterk); background: var(--vlak); padding: 0.7rem 0.9rem; display: grid; gap: 0.4rem; }
+.voorstel-regel.aan { border-left-color: var(--inkt); }
+.voorstel-regel:not(.aan) del { text-decoration: none; background: none; color: inherit; }
+.voorstel-regel:not(.aan) ins { display: none; }
+.voorstel-regel .vink { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.88rem; color: var(--inkt-2); cursor: pointer; width: fit-content; min-height: 2rem; }
+.voorstel-regel .voorstel-tekst { white-space: normal; }
+.voorstel-regel .context { color: var(--inkt-3); }
+.voorstel-regel del { color: var(--fout); background: var(--fout-zacht); text-decoration: line-through; }
+.voorstel-regel ins { color: var(--ok); text-decoration: underline; text-underline-offset: 2px; }

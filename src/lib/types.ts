@@ -19,4 +19,5 @@ export type Stuk = {
   paginas?: number
   bevindingen: Bevinding[]
   tekstPerPagina?: string[]
+  hersteld?: string[]
 }

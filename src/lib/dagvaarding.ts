@@ -202,6 +202,11 @@ const POSTCODE = /\b\d{4}\s?[A-Z]{2}\b/
 const WONEND = /(wonende|woonachtig|gevestigd|kantoorhoudende|kantoor houdende|verblijvende|zetelende|domicilie) (te|aan|in|op)\b/i
 const RECHTBANKEN = /rechtbank\s+(Amsterdam|Den Haag|'s-Gravenhage|Gelderland|Limburg|Midden-Nederland|Noord-Holland|Noord-Nederland|Oost-Brabant|Overijssel|Rotterdam|Zeeland-West-Brabant)/i
 
+export function vindRechtbank(t: Tekst): string | undefined {
+  const m = t.tekst.match(RECHTBANKEN)
+  return m ? m[1].replace(/^'s-Gravenhage$/i, 'Den Haag') : undefined
+}
+
 type Regel = {
   nr: string
   titel: string

@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
+import { voorstel, type Voorstel } from '../lib/voorstellen'
 import { iso, isWerkdag, lang, vanIso } from '../lib/datum'
 import {
-  controleer, herken, maakTekst, TERMIJN, uitersteBetekening, uitersteIndiening, vindKerndatums, vroegsteRoldatum,
+  controleer, herken, vindRechtbank, maakTekst, TERMIJN, uitersteBetekening, uitersteIndiening, vindKerndatums, vroegsteRoldatum,
   type Eis, type Moment, type Opties, type Tekst, type Uitslag, type Woonplaats, type Zaak,
 } from '../lib/dagvaarding'
 
@@ -83,6 +84,28 @@ export default function Dagvaarding() {
   const eisen = useMemo(() => (bestand?.tekst ? controleer(bestand.tekst, o) : []), [bestand, o])
   const termijn = useMemo(() => termijnUitslag(o, betekening, roldatum, uur), [o, betekening, roldatum, uur])
 
+  const rechtbank = useMemo(() => (bestand?.tekst ? vindRechtbank(bestand.tekst) : undefined), [bestand])
+  // Voorstellen voor wat ontbreekt. Zonder bekende betekeningsdatum rekenen we vanaf vandaag.
+  const voorstellen = useMemo(() => {
+    const bekend = geldig(betekening)
+    const vandaag = new Date(); vandaag.setHours(0, 0, 0, 0)
+    const m = new Map<Eis, Voorstel>()
+    for (const e of eisen) {
+      if (e.status === 'ok') continue
+      const v = voorstel(e.nr, o, bekend ?? vandaag, !!bekend, rechtbank)
+      if (v) m.set(e, v)
+    }
+    return m
+  }, [eisen, o, betekening, rechtbank])
+  const [alleGekopieerd, setAlleGekopieerd] = useState(false)
+  async function kopieerAlle() {
+    const teksten = [...voorstellen.entries()].filter(([, v]) => v.tekst).map(([e, v]) => `${e.titel} (${e.bron})\n${v.tekst}`)
+    await navigator.clipboard.writeText(teksten.join('\n\n'))
+    setAlleGekopieerd(true)
+    setTimeout(() => setAlleGekopieerd(false), 2000)
+  }
+  const aantalTeksten = [...voorstellen.values()].filter((v) => v.tekst).length
+
   const alle = [...eisen.map((e) => e.status), ...termijn.map((t) => t.status)]
   const fout = alle.filter((s) => s === 'fout').length
   const letop = alle.filter((s) => s === 'let-op').length
@@ -98,7 +121,7 @@ export default function Dagvaarding() {
       <section className="intro">
         <h1>Dagvaarding controleren</h1>
         <p className="bovenregel">Art. 45 en 111 tot en met 125 Rv, procesreglement art. 3.1</p>
-        <p className="lead">Sleep een dagvaarding hierheen. Je ziet per vormvereiste of het erin staat en op welke pagina, en of de termijn van dagvaarding klopt.</p>
+        <p className="lead">Sleep een dagvaarding hierheen. Je ziet per vormvereiste of het erin staat en op welke pagina, en of de termijn van dagvaarding klopt. Ontbreekt er iets, dan krijg je een tekst om in te voegen.</p>
       </section>
 
       <section className="vragen" aria-label="Over de zaak">
@@ -143,6 +166,7 @@ export default function Dagvaarding() {
               {bestand.bezig ? 'Bezig met lezen…' : fout + letop === 0 ? 'Alles wat de checker kan zien, staat erin.' : [fout ? `${fout} voldoet niet` : '', letop ? `${letop} om te controleren` : ''].filter(Boolean).join(', ')}
             </p>
             <div className="balk-rechts">
+              {aantalTeksten > 0 && <button className="knop" onClick={kopieerAlle}>{alleGekopieerd ? 'Gekopieerd' : `Kopieer ${aantalTeksten} ontbrekende passage${aantalTeksten > 1 ? 's' : ''}`}</button>}
               <button className="knop stil" onClick={wis}>Wissen</button>
             </div>
           </div>
@@ -171,7 +195,7 @@ export default function Dagvaarding() {
               {groepen.map((g) => (
                 <section key={g.titel} className="blok">
                   <h2>{g.titel}</h2>
-                  <ul className="eisen">{g.eisen.map((e) => <EisRegel key={e.nr + e.titel} e={e} />)}</ul>
+                  <ul className="eisen">{g.eisen.map((e) => <EisRegel key={e.nr + e.titel} e={e} v={voorstellen.get(e)} />)}</ul>
                 </section>
               ))}
 
@@ -191,7 +215,14 @@ export default function Dagvaarding() {
   )
 }
 
-function EisRegel({ e }: { e: Eis }) {
+function EisRegel({ e, v }: { e: Eis; v?: Voorstel }) {
+  const [gekopieerd, setGekopieerd] = useState(false)
+  async function kopieer() {
+    if (!v?.tekst) return
+    await navigator.clipboard.writeText(v.tekst)
+    setGekopieerd(true)
+    setTimeout(() => setGekopieerd(false), 2000)
+  }
   return (
     <li className={`eis ${e.status}`}>
       <span className={`label ${e.status}`}>{LABEL[e.status]}</span>
@@ -202,6 +233,16 @@ function EisRegel({ e }: { e: Eis }) {
           <blockquote className="vindplaats"><span className="vind-pagina">p. {e.vindplaats.pagina}</span>{e.vindplaats.tekst}</blockquote>
         )}
         {e.uitleg && <p className="b-uitleg">{e.uitleg}</p>}
+        {v && (v.tekst ? (
+          <div className="voorstel">
+            <div className="voorstel-kop">
+              <span className="voorstel-label">Voorstel om in te voegen</span>
+              <button className="knop stil klein-knop" onClick={kopieer}>{gekopieerd ? 'Gekopieerd' : 'Kopieer'}</button>
+            </div>
+            <p className="voorstel-tekst">{v.tekst}</p>
+            {v.toelichting && <p className="b-bron">{v.toelichting}</p>}
+          </div>
+        ) : v.toelichting ? <p className="b-bron">{v.toelichting}</p> : null)}
       </div>
     </li>
   )
