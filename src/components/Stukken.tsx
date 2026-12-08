@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import { genoemdeProducties } from '../lib/verwijzingen'
 import { controleerBestandsnaam, controleerNummering, leesProductienaam, lijktProductie } from '../lib/bestandsnaam'
 import type { Bevinding, Soort, Status, Stuk } from '../lib/types'
+import Herstel from './Herstel'
 
 const VOLGORDE: Record<Status, number> = { fout: 0, 'let-op': 1, info: 2, ok: 3 }
 const LABEL: Record<Status, string> = { fout: 'Voldoet niet', 'let-op': 'Controleren', info: 'Ter info', ok: 'Voldoet' }
@@ -61,6 +62,15 @@ export default function Stukken() {
     verwerk(bijgewerkt)
   }
 
+  // Vervang een stuk door de herstelde versie(s) op dezelfde plek en controleer opnieuw.
+  function vervang(oud: Stuk, nieuw: { bestand: File; hersteld: string[] }[]) {
+    const stukjes: Stuk[] = nieuw.map(({ bestand, hersteld }) => ({
+      id: `s${++teller}`, bestand, naam: bestand.name, grootte: bestand.size, soort: oud.soort, bezig: true, bevindingen: [], hersteld,
+    }))
+    setStukken((lijst) => lijst.flatMap((s) => (s.id === oud.id ? stukjes : [s])))
+    stukjes.forEach(verwerk)
+  }
+
   function verwijder(id: string) {
     setStukken((lijst) => lijst.filter((s) => s.id !== id))
   }
@@ -100,7 +110,17 @@ export default function Stukken() {
     return uit.sort((a, b) => VOLGORDE[a.status] - VOLGORDE[b.status])
   }, [producties, processtukken, partij])
 
-  const overzicht = producties.filter((p) => p.naam && p.naam.partij.startsWith(partij))
+  // Eén regel per productie: delen ("deel 1", "deel 2") samen, met opgetelde pagina's.
+  const overzicht = useMemo(() => {
+    const rijen: { id: string; nummer: number; omschrijving: string; paginas?: number }[] = []
+    for (const { stuk, naam } of producties) {
+      if (!naam || !naam.partij.startsWith(partij)) continue
+      const rij = rijen.find((r) => r.nummer === naam.nummer)
+      if (rij) { rij.paginas = rij.paginas !== undefined && stuk.paginas !== undefined ? rij.paginas + stuk.paginas : undefined; continue }
+      rijen.push({ id: stuk.id, nummer: naam.nummer, omschrijving: naam.omschrijving.replace(/\s*\bdeel\s+\d+\b/i, ''), paginas: stuk.paginas })
+    }
+    return rijen
+  }, [producties, partij])
   const telling = useMemo(() => {
     const alle = [...stukken.map((s) => ergste(s.bevindingen)), ...dossier.map((d) => d.status)]
     return { fout: alle.filter((s) => s === 'fout').length, letop: alle.filter((s) => s === 'let-op').length }
@@ -108,7 +128,7 @@ export default function Stukken() {
   const bezig = stukken.some((s) => s.bezig)
 
   async function kopieer() {
-    const regels = overzicht.map(({ stuk, naam }) => `Productie ${naam!.nummer}\t${naam!.omschrijving}${stuk.paginas ? `\t${stuk.paginas} p.` : ''}`)
+    const regels = overzicht.map((r) => `Productie ${r.nummer}\t${r.omschrijving}${r.paginas ? `\t${r.paginas} p.` : ''}`)
     await navigator.clipboard.writeText(`Productieoverzicht ${partij === 'EIS' ? 'eiser' : 'gedaagde'}\n\n${regels.join('\n')}`)
     setGekopieerd(true)
     setTimeout(() => setGekopieerd(false), 2000)
@@ -119,7 +139,7 @@ export default function Stukken() {
       <section className="intro">
         <h1>Stukken controleren</h1>
         <p className="bovenregel">Procesreglement handelszaken, art. 2.13 en 2.14</p>
-        <p className="lead">Sleep een processtuk en de producties hierheen. Je ziet per bestand of het voldoet aan het procesreglement en de eisen van Mijn Rechtspraak.</p>
+        <p className="lead">Sleep een processtuk en de producties hierheen. Je ziet per bestand of het voldoet aan het procesreglement en de eisen van Mijn Rechtspraak, en De Rol herstelt wat hij zelf kan.</p>
         <ul className="kenmerken" aria-label="Kenmerken">
           <li>
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" /></svg>
@@ -168,6 +188,8 @@ export default function Stukken() {
             </div>
           </div>
 
+          <Herstel stukken={stukken} partij={partij} onVervang={vervang} />
+
           {dossier.length > 0 && (
             <section className="blok">
               <h2>Dossier</h2>
@@ -205,8 +227,8 @@ export default function Stukken() {
               <table>
                 <thead><tr><th scope="col">Nr.</th><th scope="col">Omschrijving</th><th scope="col" className="getal">Pagina's</th></tr></thead>
                 <tbody>
-                  {overzicht.map(({ stuk, naam }) => (
-                    <tr key={stuk.id}><td className="getal">{naam!.nummer}</td><td>{naam!.omschrijving}</td><td className="getal">{stuk.paginas ?? '–'}</td></tr>
+                  {overzicht.map((r) => (
+                    <tr key={r.id}><td className="getal">{r.nummer}</td><td>{r.omschrijving}</td><td className="getal">{r.paginas ?? '–'}</td></tr>
                   ))}
                 </tbody>
               </table>
@@ -222,6 +244,7 @@ export default function Stukken() {
             <div><dt>Elk bestand</dt><dd>PDF/A, maximaal 25 MB, niet beveiligd, een doorzoekbare tekstlaag en een bestandsnaam zonder accenten of symbolen.</dd></div>
             <div><dt>Processtukken</dt><dd>A4, marges van 2,5 cm, 11 punt, regelafstand minimaal 1. Boven 10 pagina's een samenvatting en tussenkopjes, boven 25 pagina's een toelichting op de omvang (art. 2.13).</dd></div>
             <div><dt>Producties</dt><dd>Naam volgens bijlage II, een eigen doorlopende nummering per partij, en of elk nummer in het processtuk wordt genoemd (art. 2.14).</dd></div>
+            <div><dt>Herstellen</dt><dd>Namen zonder accenten en volgens bijlage II, producties doorlopend nummeren, beveiliging verwijderen en te grote bestanden splitsen in delen. Je downloadt alles in één zip, met het productieoverzicht erbij.</dd></div>
           </dl>
           <p className="klein">Een bestand met "productie" in de naam wordt als productie behandeld, de rest als processtuk. Je kunt dat per bestand wijzigen.</p>
         </section>
@@ -249,13 +272,14 @@ function StukRegel({ stuk, tab, open, onOpen, onSoort, onWeg }: { stuk: Stuk; ta
   return (
     <li className={`stuk${open ? ' open' : ''}${tab ? ' met-tab' : ''}`}>
       <button className="stuk-kop" aria-expanded={open} onClick={onOpen}>
-        <span className="stuk-naam">{stuk.naam}</span>
+        <span className="stuk-naam">{stuk.naam}{stuk.hersteld?.length ? <span className="hersteld-teken"> hersteld</span> : null}</span>
         <span className="stuk-meta">{[stuk.paginas ? `${stuk.paginas} p.` : null, mb(stuk.grootte)].filter(Boolean).join(', ')}</span>
         <span className={`label ${status ?? 'bezig'}`}>{status === null ? 'Bezig' : status === 'ok' || status === 'info' ? 'Voldoet' : status === 'fout' ? 'Voldoet niet' : 'Controleren'}</span>
         {tab && <span className="tabblad" aria-hidden="true">{tab}</span>}
       </button>
       {open && (
         <div className="stuk-detail">
+          {stuk.hersteld?.length ? <p className="hersteld-door">Hersteld door De Rol: {stuk.hersteld.join(', ')}.</p> : null}
           {stuk.bezig ? <p className="klein">Bezig met controleren…</p> : <ul className="bevindingen">{gesorteerd.map((b, i) => <BevindingRegel key={i} b={b} />)}</ul>}
           <div className="stuk-acties">
             <label className="veld-inline">

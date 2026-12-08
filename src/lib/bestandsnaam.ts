@@ -28,7 +28,7 @@ export function leesProductienaam(naam: string): Productienaam | null {
 }
 
 export function lijktProductie(naam: string): boolean {
-  return /productie/i.test(naam)
+  return /productie|\bprod\.?\s*\d/i.test(naam)
 }
 
 // Rechtspraak, veelgestelde vragen digitaal procederen: geen diacritische tekens (accenten en symbolen)
