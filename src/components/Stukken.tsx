@@ -3,6 +3,7 @@ import { genoemdeProducties } from '../lib/verwijzingen'
 import { controleerBestandsnaam, controleerNummering, leesProductienaam, lijktProductie } from '../lib/bestandsnaam'
 import type { Bevinding, Soort, Status, Stuk } from '../lib/types'
 import Herstel from './Herstel'
+import Inkorten from './Inkorten'
 
 const VOLGORDE: Record<Status, number> = { fout: 0, 'let-op': 1, info: 2, ok: 3 }
 const LABEL: Record<Status, string> = { fout: 'Voldoet niet', 'let-op': 'Controleren', info: 'Ter info', ok: 'Voldoet' }
@@ -26,6 +27,7 @@ export default function Stukken() {
   const [gekopieerd, setGekopieerd] = useState(false)
   const invoer = useRef<HTMLInputElement>(null)
   const [woord, setWoord] = useState<WoordBestand[]>([])
+  const [inkort, setInkort] = useState<string | null>(null)
 
   const verwerk = useCallback(async (stuk: Stuk) => {
     const naamBevindingen = controleerBestandsnaam(stuk.naam)
@@ -93,6 +95,7 @@ export default function Stukken() {
 
   function verwijder(id: string) {
     setStukken((lijst) => lijst.filter((s) => s.id !== id))
+    if (inkort === id) setInkort(null)
   }
 
   const processtukken = stukken.filter((s) => s.soort === 'processtuk')
@@ -234,10 +237,15 @@ export default function Stukken() {
             <section className="blok">
               <h2>Processtukken</h2>
               <ul className="stuklijst">
-                {processtukken.map((s) => <StukRegel key={s.id} stuk={s} open={open === s.id} onOpen={() => setOpen(open === s.id ? null : s.id)} onSoort={(x) => wijzigSoort(s, x)} onWeg={() => verwijder(s.id)} />)}
+                {processtukken.map((s) => <StukRegel key={s.id} stuk={s} open={open === s.id} onOpen={() => setOpen(open === s.id ? null : s.id)} onSoort={(x) => wijzigSoort(s, x)} onWeg={() => verwijder(s.id)} onInkort={() => setInkort(s.id)} />)}
               </ul>
             </section>
           )}
+
+          {(() => {
+            const stuk = processtukken.find((s) => s.id === inkort && s.tekstPerPagina)
+            return stuk ? <Inkorten key={stuk.id} stuk={stuk} onSluit={() => setInkort(null)} /> : null
+          })()}
 
           {producties.length > 0 && (
             <section className="blok">
@@ -320,7 +328,7 @@ function BevindingRegel({ b }: { b: Bevinding }) {
   )
 }
 
-function StukRegel({ stuk, tab, open, onOpen, onSoort, onWeg }: { stuk: Stuk; tab?: string; open: boolean; onOpen: () => void; onSoort: (s: Soort) => void; onWeg: () => void }) {
+function StukRegel({ stuk, tab, open, onOpen, onSoort, onWeg, onInkort }: { stuk: Stuk; tab?: string; open: boolean; onOpen: () => void; onSoort: (s: Soort) => void; onWeg: () => void; onInkort?: () => void }) {
   const status = stuk.bezig ? null : ergste(stuk.bevindingen)
   const gesorteerd = [...stuk.bevindingen].sort((a, b) => VOLGORDE[a.status] - VOLGORDE[b.status])
   return (
@@ -343,6 +351,9 @@ function StukRegel({ stuk, tab, open, onOpen, onSoort, onWeg }: { stuk: Stuk; ta
                 <option value="productie">productie</option>
               </select>
             </label>
+            {onInkort && stuk.soort === 'processtuk' && !stuk.bezig && stuk.tekstPerPagina?.some((t) => t.trim()) && (
+              <button className="knop stil" onClick={onInkort}>Inkorten (voorstel)</button>
+            )}
             <button className="knop stil" onClick={onWeg}>Verwijderen</button>
           </div>
         </div>

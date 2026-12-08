@@ -30,5 +30,10 @@
         }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/inkorten.js": {
+      "maxDuration": 300
+    }
+  }
 }
