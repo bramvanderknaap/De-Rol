@@ -28,6 +28,7 @@ export default function Stukken() {
   const invoer = useRef<HTMLInputElement>(null)
   const [woord, setWoord] = useState<WoordBestand[]>([])
   const [inkort, setInkort] = useState<string | null>(null)
+  const [overgeslagen, setOvergeslagen] = useState<string[]>([])
 
   const verwerk = useCallback(async (stuk: Stuk) => {
     const naamBevindingen = controleerBestandsnaam(stuk.naam)
@@ -58,9 +59,10 @@ export default function Stukken() {
     }
   }
 
-  function voegToe(lijst: FileList | null) {
+  async function voegToe(lijst: FileList | null) {
     if (!lijst?.length) return
-    const alle = [...lijst]
+    const { alle, overgeslagen } = await pakUit([...lijst])
+    setOvergeslagen(overgeslagen)
     const isWoord = (f: File) => /\.docx$/i.test(f.name)
     if (alle.some(isWoord)) woordToe(alle.filter(isWoord))
     const pdfs = alle.filter((f) => !isWoord(f))
@@ -144,10 +146,6 @@ export default function Stukken() {
     }
     return rijen
   }, [producties, partij])
-  const telling = useMemo(() => {
-    const alle = [...stukken.map((s) => ergste(s.bevindingen)), ...dossier.map((d) => d.status)]
-    return { fout: alle.filter((s) => s === 'fout').length, letop: alle.filter((s) => s === 'let-op').length }
-  }, [stukken, dossier])
   const bezig = stukken.some((s) => s.bezig)
 
   async function kopieer() {
@@ -157,139 +155,96 @@ export default function Stukken() {
     setTimeout(() => setGekopieerd(false), 2000)
   }
 
+  // Zolang producties nog geen herkenbaar nummer hebben, zegt de nummercontrole weinig: Herstel lost dat eerst op.
+  const nogTeDoen = producties.some((p) => !p.naam) ? [] : dossier.filter((d) => d.status === 'fout' || d.status === 'let-op')
+  const gesorteerd = [...processtukken, ...producties.map((p) => p.stuk)]
+
   return (
     <div className="stukken">
       <section className="intro">
         <h1>Stukken controleren</h1>
-        <p className="bovenregel">Procesreglement handelszaken, art. 2.13 en 2.14</p>
-        <p className="lead">Sleep een processtuk en de producties hierheen. Je ziet per bestand of het voldoet aan het procesreglement en de eisen van Mijn Rechtspraak, en De Rol herstelt wat hij zelf kan.</p>
-        <ul className="kenmerken" aria-label="Kenmerken">
-          <li>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" /></svg>
-            Blijft op je computer
-          </li>
-          <li>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m8 12.2 2.7 2.7L16.2 9.4" /></svg>
-            Bron bij elke controle
-          </li>
-          <li>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5.5c0 4.3 2.9 8 7 9.5 4.1-1.5 7-5.2 7-9.5V6l-7-3Z" /></svg>
-            Geen account nodig
-          </li>
-        </ul>
+        <p className="lead">Sleep je processtuk en producties hierheen. De Rol controleert ze op de eisen van het procesreglement en herstelt wat hij zelf kan.</p>
       </section>
 
       <div
-        className={`neerzet${slepen ? ' actief' : ''}${stukken.length ? ' compact' : ''}`}
+        className={`neerzet${slepen ? ' actief' : ''}${stukken.length || woord.length ? ' compact' : ''}`}
         onDragOver={(e) => { e.preventDefault(); setSlepen(true) }}
         onDragLeave={() => setSlepen(false)}
         onDrop={(e) => { e.preventDefault(); setSlepen(false); voegToe(e.dataTransfer.files) }}
       >
-        <input ref={invoer} type="file" accept="application/pdf,.pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple hidden onChange={(e) => { voegToe(e.target.files); e.target.value = '' }} />
+        <input ref={invoer} type="file" accept="application/pdf,.pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.zip,application/zip" multiple hidden onChange={(e) => { voegToe(e.target.files); e.target.value = '' }} />
+        <svg className="neerzet-icoon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5" /><path d="M4.5 14.5v3A2.5 2.5 0 0 0 7 20h10a2.5 2.5 0 0 0 2.5-2.5v-3" /></svg>
         <div className="neerzet-tekst">
-          <p className="neerzet-titel">{stukken.length ? 'Meer bestanden toevoegen' : 'Sleep pdf- of Word-bestanden hierheen'}</p>
-          <p className="neerzet-sub">De bestanden worden alleen in deze browser gelezen. Er wordt niets geüpload of bewaard.</p>
+          <p className="neerzet-titel">{stukken.length || woord.length ? 'Meer bestanden toevoegen' : 'Sleep je bestanden hierheen'}</p>
+          <p className="neerzet-sub">Pdf, Word of een zip. Alles blijft op je eigen computer.</p>
         </div>
         <button className="knop" onClick={() => invoer.current?.click()}>Kies bestanden</button>
       </div>
+      {overgeslagen.length > 0 && (
+        <p className="melding let-op" role="status">Niet meegenomen, want geen pdf of Word-bestand: {overgeslagen.join(', ')}.</p>
+      )}
+
+      {stukken.length === 0 && woord.length === 0 && (
+        <ol className="stappen">
+          <li><span className="stap-nr">1</span><div><p className="stap-titel">Controleren</p><p>PDF/A, 25 MB, beveiliging, tekstlaag, bestandsnaam, opmaak en de nummering van producties.</p></div></li>
+          <li><span className="stap-nr">2</span><div><p className="stap-titel">Herstellen</p><p>Met één knop: namen, nummering, beveiliging, PDF/A, tekstherkenning en te grote bestanden.</p></div></li>
+          <li><span className="stap-nr">3</span><div><p className="stap-titel">Downloaden</p><p>Alles in één zip, met het productieoverzicht erbij. Je originelen blijven ongewijzigd.</p></div></li>
+        </ol>
+      )}
+
+      {stukken.length > 0 && (
+        <Herstel stukken={stukken} partij={partij} woordAangepast={woord.some((w) => w.wijzigingen?.length)} onPartij={setPartij} onVervang={vervang} onWis={() => { setStukken([]); setOpen(null); setInkort(null) }} />
+      )}
 
       {woord.length > 0 && (
         <section className="blok" aria-labelledby="woord-kop">
           <div className="blok-kop">
-            <h2 id="woord-kop">Word-bestanden: opmaak volgens art. 2.13</h2>
-            <button className="knop stil" onClick={() => setWoord([])}>Wissen</button>
+            <h2 id="woord-kop">Word-bestanden</h2>
+            <button className="tekstknop" onClick={() => setWoord([])}>Wissen</button>
           </div>
-          <ul className="stuklijst woord-lijst">
+          <ul className="lijst">
             {woord.map((w) => <WoordRegel key={w.id} w={w} />)}
           </ul>
-          <p className="klein">De Rol maakt alleen te kleine marges, letters en regelafstanden groter (A4, 2,5 cm, 11 punt, regelafstand 1). Voetnoten en kop- en voetteksten blijven zoals ze zijn. Open het aangepaste bestand in Word, kijk of de opmaak goed is, en sla het op als pdf met de optie PDF/A.</p>
+          <p className="klein">Open het aangepaste bestand in Word, kijk of het goed staat en sla het op als pdf met de optie PDF/A.</p>
         </section>
       )}
 
       {stukken.length > 0 && (
-        <>
-          <div className="balk">
-            <p className="stand" aria-live="polite">
-              {bezig ? 'Bezig met controleren…' : telling.fout + telling.letop === 0 ? 'Alles voldoet aan de controles.' : [telling.fout ? `${telling.fout} voldoet niet` : '', telling.letop ? `${telling.letop} om te controleren` : ''].filter(Boolean).join(', ')}
-            </p>
-            <div className="balk-rechts">
-              <label className="veld-inline">
-                Wij procederen voor
-                <select value={partij} onChange={(e) => setPartij(e.target.value as 'EIS' | 'GED')}>
-                  <option value="EIS">eiser</option>
-                  <option value="GED">gedaagde</option>
-                </select>
-              </label>
-              <button className="knop stil" onClick={() => { setStukken([]); setOpen(null) }}>Alles wissen</button>
-            </div>
+        <section className="blok" aria-labelledby="bestanden-kop">
+          <div className="blok-kop">
+            <h2 id="bestanden-kop">Bestanden</h2>
+            <span className="klein" aria-live="polite">{bezig ? 'Bezig met controleren…' : `${gesorteerd.filter((s) => { const e = ergste(s.bevindingen); return e === 'ok' || e === 'info' }).length} van ${gesorteerd.length} in orde`}</span>
           </div>
-
-          <Herstel stukken={stukken} partij={partij} onVervang={vervang} />
-
-          {dossier.length > 0 && (
-            <section className="blok">
-              <h2>Dossier</h2>
-              <ul className="bevindingen los">{dossier.map((b, i) => <BevindingRegel key={i} b={b} />)}</ul>
-            </section>
+          {nogTeDoen.length > 0 && (
+            <ul className="dossier">{nogTeDoen.map((b, i) => <BevindingRegel key={i} b={b} />)}</ul>
           )}
-
-          {processtukken.length > 0 && (
-            <section className="blok">
-              <h2>Processtukken</h2>
-              <ul className="stuklijst">
-                {processtukken.map((s) => <StukRegel key={s.id} stuk={s} open={open === s.id} onOpen={() => setOpen(open === s.id ? null : s.id)} onSoort={(x) => wijzigSoort(s, x)} onWeg={() => verwijder(s.id)} onInkort={() => setInkort(s.id)} />)}
-              </ul>
-            </section>
-          )}
-
-          {(() => {
-            const stuk = processtukken.find((s) => s.id === inkort && s.tekstPerPagina)
-            return stuk ? <Inkorten key={stuk.id} stuk={stuk} onSluit={() => setInkort(null)} /> : null
-          })()}
-
-          {producties.length > 0 && (
-            <section className="blok">
-              <h2>Producties</h2>
-              <ul className="stuklijst">
-                {producties.map(({ stuk, naam }) => (
-                  <StukRegel key={stuk.id} stuk={stuk} tab={naam ? `${naam.partij} ${naam.nummer}` : '?'} open={open === stuk.id} onOpen={() => setOpen(open === stuk.id ? null : stuk.id)} onSoort={(x) => wijzigSoort(stuk, x)} onWeg={() => verwijder(stuk.id)} />
-                ))}
-              </ul>
-            </section>
-          )}
-
-          {overzicht.length > 0 && (
-            <section className="blok overzicht">
-              <div className="blok-kop">
-                <h2>Productieoverzicht</h2>
-                <button className="knop stil" onClick={kopieer}>{gekopieerd ? 'Gekopieerd' : 'Kopieer overzicht'}</button>
-              </div>
-              <p className="klein">Bij elk processtuk hoort een overzicht van de producties met een korte aanduiding van de inhoud (art. 2.14). Staat een productie in een andere taal dan het Nederlands, vermeld dan de taal en of er een vertaling bij zit (art. 2.16).</p>
-              <table>
-                <thead><tr><th scope="col">Nr.</th><th scope="col">Omschrijving</th><th scope="col" className="getal">Pagina's</th></tr></thead>
-                <tbody>
-                  {overzicht.map((r) => (
-                    <tr key={r.id}><td className="getal">{r.nummer}</td><td>{r.omschrijving}</td><td className="getal">{r.paginas ?? '–'}</td></tr>
-                  ))}
-                </tbody>
-              </table>
-            </section>
-          )}
-        </>
+          <ul className="lijst">
+            {gesorteerd.map((s) => (
+              <StukRegel key={s.id} stuk={s} open={open === s.id} onOpen={() => setOpen(open === s.id ? null : s.id)} onSoort={(x) => wijzigSoort(s, x)} onWeg={() => verwijder(s.id)} onInkort={s.soort === 'processtuk' ? () => setInkort(s.id) : undefined} />
+            ))}
+          </ul>
+        </section>
       )}
 
-      {stukken.length === 0 && (
-        <section className="uitleg">
-          <h2>Wat wordt gecontroleerd</h2>
-          <dl>
-            <div><dt>Elk bestand</dt><dd>PDF/A, maximaal 25 MB, niet beveiligd, een doorzoekbare tekstlaag en een bestandsnaam zonder accenten of symbolen.</dd></div>
-            <div><dt>Processtukken</dt><dd>A4, marges van 2,5 cm, 11 punt, regelafstand minimaal 1. Boven 10 pagina's een samenvatting en tussenkopjes, boven 25 pagina's een toelichting op de omvang (art. 2.13).</dd></div>
-            <div><dt>Producties</dt><dd>Naam volgens bijlage II, een eigen doorlopende nummering per partij, en of elk nummer in het processtuk wordt genoemd (art. 2.14).</dd></div>
-            <div><dt>Word</dt><dd>Sleep je het Word-bestand van een processtuk erin, dan zet De Rol de opmaak goed: A4, marges van 2,5 cm, 11 punt en regelafstand 1.</dd></div>
-            <div><dt>Herstellen</dt><dd>Namen zonder accenten en volgens bijlage II, producties doorlopend nummeren, beveiliging verwijderen, omzetten naar PDF/A, tekst herkennen in scans (OCR) en te grote bestanden splitsen of verkleinen. Je downloadt alles in één zip, met het productieoverzicht erbij.</dd></div>
-          </dl>
-          <p className="klein">Een bestand met "productie" in de naam wordt als productie behandeld, de rest als processtuk. Je kunt dat per bestand wijzigen.</p>
-        </section>
+      {(() => {
+        const stuk = processtukken.find((s) => s.id === inkort && s.tekstPerPagina)
+        return stuk ? <Inkorten key={stuk.id} stuk={stuk} onSluit={() => setInkort(null)} /> : null
+      })()}
+
+      {overzicht.length > 0 && (
+        <details className="blok overzicht">
+          <summary>Productieoverzicht ({overzicht.length})</summary>
+          <p className="klein">Bij elk processtuk hoort een overzicht van de producties met een korte aanduiding van de inhoud (art. 2.14). Het zit ook in de zip.</p>
+          <table>
+            <thead><tr><th scope="col">Nr.</th><th scope="col">Omschrijving</th><th scope="col" className="getal">Pagina's</th></tr></thead>
+            <tbody>
+              {overzicht.map((r) => (
+                <tr key={r.id}><td className="getal">{r.nummer}</td><td>{r.omschrijving}</td><td className="getal">{r.paginas ?? '–'}</td></tr>
+              ))}
+            </tbody>
+          </table>
+          <button className="knop stil" onClick={kopieer}>{gekopieerd ? 'Gekopieerd' : 'Kopieer overzicht'}</button>
+        </details>
       )}
     </div>
   )
@@ -302,15 +257,15 @@ function WoordRegel({ w }: { w: WoordBestand }) {
     const { download } = await import('../lib/herstel')
     download(new Blob([w.bytes! as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), w.naam.replace(/\.docx$/i, ' (aangepast).docx'))
   }
+  const aangepast = !w.bezig && !w.fout && w.wijzigingen!.length > 0
   return (
-    <li className="woord">
-      <div>
-        <p className="stuk-naam">{w.naam}</p>
-        <p className="klein">
-          {w.bezig ? 'Bezig…' : w.fout ? w.fout : w.wijzigingen!.length ? `Aangepast: ${w.wijzigingen!.join(', ')}.` : 'De opmaak voldoet al: niets aangepast.'}
-        </p>
+    <li className="regel">
+      <span className={`stip ${w.bezig ? 'bezig' : w.fout ? 'fout' : 'ok'}`} aria-hidden="true" />
+      <div className="regel-tekst">
+        <p className="regel-naam">{w.naam}</p>
+        <p className="regel-sub">{w.bezig ? 'Bezig…' : w.fout ? w.fout : aangepast ? `Aangepast: ${w.wijzigingen!.join(', ')}.` : 'De opmaak voldoet al.'}</p>
       </div>
-      {!w.bezig && !w.fout && w.wijzigingen!.length > 0 && <button className="knop" onClick={haal}>Download aangepast</button>}
+      {aangepast && <button className="knop klein" onClick={haal}>Download</button>}
     </li>
   )
 }
@@ -328,21 +283,32 @@ function BevindingRegel({ b }: { b: Bevinding }) {
   )
 }
 
-function StukRegel({ stuk, tab, open, onOpen, onSoort, onWeg, onInkort }: { stuk: Stuk; tab?: string; open: boolean; onOpen: () => void; onSoort: (s: Soort) => void; onWeg: () => void; onInkort?: () => void }) {
-  const status = stuk.bezig ? null : ergste(stuk.bevindingen)
-  const gesorteerd = [...stuk.bevindingen].sort((a, b) => VOLGORDE[a.status] - VOLGORDE[b.status])
+function StukRegel({ stuk, open, onOpen, onSoort, onWeg, onInkort }: { stuk: Stuk; open: boolean; onOpen: () => void; onSoort: (s: Soort) => void; onWeg: () => void; onInkort?: () => void }) {
+  const status = stuk.bezig ? 'bezig' : ergste(stuk.bevindingen)
+  const punten = stuk.bevindingen.filter((b) => b.status === 'fout' || b.status === 'let-op').sort((a, b) => VOLGORDE[a.status] - VOLGORDE[b.status])
+  const goed = stuk.bevindingen.filter((b) => b.status === 'ok' || b.status === 'info')
+  const samenvatting = stuk.bezig ? 'Bezig…' : punten.length === 0 ? (stuk.hersteld?.length ? 'Hersteld, voldoet' : 'Voldoet') : `${punten.length} ${punten.length === 1 ? 'punt' : 'punten'}`
   return (
-    <li className={`stuk${open ? ' open' : ''}${tab ? ' met-tab' : ''}`}>
+    <li className={`regel stuk${open ? ' open' : ''}`}>
       <button className="stuk-kop" aria-expanded={open} onClick={onOpen}>
-        <span className="stuk-naam">{stuk.naam}{stuk.hersteld?.length ? <span className="hersteld-teken"> hersteld</span> : null}</span>
-        <span className="stuk-meta">{[stuk.paginas ? `${stuk.paginas} p.` : null, mb(stuk.grootte)].filter(Boolean).join(', ')}</span>
-        <span className={`label ${status ?? 'bezig'}`}>{status === null ? 'Bezig' : status === 'ok' || status === 'info' ? 'Voldoet' : status === 'fout' ? 'Voldoet niet' : 'Controleren'}</span>
-        {tab && <span className="tabblad" aria-hidden="true">{tab}</span>}
+        <span className={`stip ${status}`} aria-hidden="true" />
+        <span className="regel-tekst">
+          <span className="regel-naam">{stuk.naam}</span>
+          <span className="regel-sub">{[stuk.soort === 'processtuk' ? 'Processtuk' : 'Productie', stuk.paginas ? `${stuk.paginas} p.` : null, mb(stuk.grootte)].filter(Boolean).join(' · ')}</span>
+        </span>
+        <span className={`label ${status}`}>{samenvatting}</span>
+        <svg className="pijltje" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
       </button>
       {open && (
         <div className="stuk-detail">
           {stuk.hersteld?.length ? <p className="hersteld-door">Hersteld door De Rol: {stuk.hersteld.join(', ')}.</p> : null}
-          {stuk.bezig ? <p className="klein">Bezig met controleren…</p> : <ul className="bevindingen">{gesorteerd.map((b, i) => <BevindingRegel key={i} b={b} />)}</ul>}
+          {stuk.bezig ? <p className="klein">Bezig met controleren…</p> : punten.length > 0 && <ul className="bevindingen">{punten.map((b, i) => <BevindingRegel key={i} b={b} />)}</ul>}
+          {!stuk.bezig && goed.length > 0 && (
+            <details className="goed">
+              <summary>In orde ({goed.length})</summary>
+              <ul>{goed.map((b, i) => <li key={i}>{b.titel}</li>)}</ul>
+            </details>
+          )}
           <div className="stuk-acties">
             <label className="veld-inline">
               Soort
@@ -351,13 +317,51 @@ function StukRegel({ stuk, tab, open, onOpen, onSoort, onWeg, onInkort }: { stuk
                 <option value="productie">productie</option>
               </select>
             </label>
-            {onInkort && stuk.soort === 'processtuk' && !stuk.bezig && stuk.tekstPerPagina?.some((t) => t.trim()) && (
-              <button className="knop stil" onClick={onInkort}>Inkorten (voorstel)</button>
-            )}
-            <button className="knop stil" onClick={onWeg}>Verwijderen</button>
+            <span className="acties-rechts">
+              {onInkort && !stuk.bezig && stuk.tekstPerPagina?.some((t) => t.trim()) && (
+                <button className="knop stil klein" onClick={onInkort}>Inkorten</button>
+              )}
+              <button className="tekstknop" onClick={onWeg}>Verwijderen</button>
+            </span>
           </div>
         </div>
       )}
     </li>
   )
+}
+
+// Een zip wordt in de browser uitgepakt; alleen pdf- en Word-bestanden gaan door. De rest wordt gemeld.
+async function pakUit(lijst: File[]): Promise<{ alle: File[]; overgeslagen: string[] }> {
+  const alle: File[] = []
+  const overgeslagen: string[] = []
+  const bruikbaar = (naam: string) => /\.(pdf|docx)$/i.test(naam)
+  for (const f of lijst) {
+    if (/\.zip$/i.test(f.name)) {
+      try {
+        const { unzipSync } = await import('fflate')
+        const inhoud = unzipSync(new Uint8Array(await f.arrayBuffer()))
+        for (const [pad, bytes] of Object.entries(inhoud)) {
+          const naam = utf8Naam(pad.split('/').pop() ?? '')
+          // Mappen, Mac-resten en leesmij-bestanden stilletjes overslaan.
+          if (!naam || pad.endsWith('/') || pad.startsWith('__MACOSX/') || naam.startsWith('.') || /\.(txt|md|ini|db)$/i.test(naam)) continue
+          if (bruikbaar(naam)) alle.push(new File([bytes as BlobPart], naam, { type: /\.pdf$/i.test(naam) ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }))
+          else overgeslagen.push(naam)
+        }
+      } catch {
+        overgeslagen.push(`${f.name} (zip kon niet worden uitgepakt)`)
+      }
+    } else if (bruikbaar(f.name)) alle.push(f)
+    else overgeslagen.push(f.name)
+  }
+  return { alle, overgeslagen }
+}
+
+// Zips zonder UTF-8-vlag (o.a. Linux, oudere Mac) geven namen als latin1; probeer ze als UTF-8 te lezen.
+function utf8Naam(naam: string): string {
+  if (![...naam].every((c) => c.charCodeAt(0) < 256) || !/[\u0080-\u00ff]/.test(naam)) return naam
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(naam, (c) => c.charCodeAt(0)))
+  } catch {
+    return naam
+  }
 }

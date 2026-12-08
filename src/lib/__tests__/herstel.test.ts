@@ -15,6 +15,10 @@ async function proefPdf(paginas: number, opslaan?: Parameters<PDFDocument['save'
 }
 
 describe('namen', () => {
+  test('apostrof binnen een woord valt weg', () => {
+    expect(schoneNaam("productie 5 foto's installatieruimte.pdf")).toBe('productie 5 fotos installatieruimte.pdf')
+  })
+
   test('accenten en symbolen eruit', () => {
     const naam = schoneNaam('Dagvaarding café & co (définitief)!.pdf')
     expect(naam).toBe('Dagvaarding cafe en co definitief.pdf')

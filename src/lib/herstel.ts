@@ -20,6 +20,7 @@ export function zonderAccenten(s: string): string {
 
 export function schoneBasis(s: string): string {
   return zonderAccenten(s)
+    .replace(/(\p{L})['’‘`´](\p{L})/gu, '$1$2') // foto's -> fotos
     .replace(/[^A-Za-z0-9 ._\-–]/g, ' ')
     .replace(/\s+/g, ' ')
     .replace(/\s*([–-])\s*(?=[–-])/g, '$1')

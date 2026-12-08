@@ -120,11 +120,31 @@ export default function Dagvaarding() {
     <div className="dagvaarding">
       <section className="intro">
         <h1>Dagvaarding controleren</h1>
-        <p className="bovenregel">Art. 45 en 111 tot en met 125 Rv, procesreglement art. 3.1</p>
-        <p className="lead">Sleep een dagvaarding hierheen. Je ziet per vormvereiste of het erin staat en op welke pagina, en of de termijn van dagvaarding klopt. Ontbreekt er iets, dan krijg je een tekst om in te voegen.</p>
+        <p className="lead">Sleep een dagvaarding hierheen. Je ziet per vereiste uit art. 45 en 111 Rv of het erin staat, en of de termijn klopt. Ontbreekt er iets, dan krijg je een tekst om in te voegen.</p>
       </section>
 
-      <section className="vragen" aria-label="Over de zaak">
+      <div
+        className={`neerzet${slepen ? ' actief' : ''}${bestand ? ' compact' : ''}`}
+        onDragOver={(e) => { e.preventDefault(); setSlepen(true) }}
+        onDragLeave={() => setSlepen(false)}
+        onDrop={(e) => { e.preventDefault(); setSlepen(false); lees(e.dataTransfer.files) }}
+      >
+        <input ref={invoer} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => { lees(e.target.files); e.target.value = '' }} />
+        <svg className="neerzet-icoon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5" /><path d="M4.5 14.5v3A2.5 2.5 0 0 0 7 20h10a2.5 2.5 0 0 0 2.5-2.5v-3" /></svg>
+        <div className="neerzet-tekst">
+          <p className="neerzet-titel">{bestand ? bestand.naam : 'Sleep de dagvaarding hierheen'}</p>
+          <p className="neerzet-sub">Eén pdf met tekstlaag. Alles blijft op je eigen computer.</p>
+        </div>
+        <button className="knop" onClick={() => invoer.current?.click()}>{bestand ? 'Ander bestand' : 'Kies bestand'}</button>
+      </div>
+
+      {bestand?.fout && <p className="melding fout">{bestand.fout}</p>}
+
+      {bestand && !bestand.fout && (
+        <details className="zaak-gegevens">
+          <summary>Gegevens van de zaak: {[o.zaak === 'handel' ? 'handel' : 'kanton', o.moment, o.meerGedaagden ? 'meer gedaagden' : 'één gedaagde', o.consument ? 'consument' : null, o.woonplaats === 'nl' ? 'gedaagde in Nederland' : 'gedaagde buiten Nederland'].filter(Boolean).join(' · ')}</summary>
+          <p className="klein">De Rol vult dit in uit de tekst. Klopt iets niet, pas het hier aan.</p>
+          <section className="vragen" aria-label="Over de zaak">
         <Keuze naam="zaak" legend="Soort zaak" waarde={o.zaak} herkend={herkend.has('zaak')} onKies={(w: Zaak) => zet('zaak', w)}
           opties={[{ waarde: 'handel', tekst: 'Handel' }, { waarde: 'kanton', tekst: 'Kanton' }]} />
         <Keuze naam="moment" legend="Welke versie controleer je?" waarde={o.moment} onKies={(w: Moment) => zet('moment', w)}
@@ -141,23 +161,11 @@ export default function Dagvaarding() {
             {WOONPLAATS.map((w) => <option key={w.waarde} value={w.waarde}>{w.tekst}</option>)}
           </select>
         </label>
-      </section>
+          </section>
 
-      <div
-        className={`neerzet${slepen ? ' actief' : ''}${bestand ? ' compact' : ''}`}
-        onDragOver={(e) => { e.preventDefault(); setSlepen(true) }}
-        onDragLeave={() => setSlepen(false)}
-        onDrop={(e) => { e.preventDefault(); setSlepen(false); lees(e.dataTransfer.files) }}
-      >
-        <input ref={invoer} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => { lees(e.target.files); e.target.value = '' }} />
-        <div className="neerzet-tekst">
-          <p className="neerzet-titel">{bestand ? bestand.naam : 'Sleep de dagvaarding hierheen'}</p>
-          <p className="neerzet-sub">Eén pdf met tekstlaag. Het bestand wordt alleen in deze browser gelezen. Er wordt niets geüpload of bewaard.</p>
-        </div>
-        <button className="knop" onClick={() => invoer.current?.click()}>{bestand ? 'Ander bestand' : 'Kies bestand'}</button>
-      </div>
+        </details>
+      )}
 
-      {bestand?.fout && <p className="melding fout">{bestand.fout}</p>}
 
       {bestand && !bestand.fout && (
         <>
@@ -207,10 +215,10 @@ export default function Dagvaarding() {
         </>
       )}
 
-      <section className="uitleg">
-        <h2 className="bovenregel">Wat de checker wel en niet doet</h2>
+      <details className="uitleg">
+        <summary>Wat de checker wel en niet doet</summary>
         <p className="klein">De checker zoekt of een verplicht onderdeel in de tekst staat, en laat de passage zien waar hij het vond. Of het onderdeel inhoudelijk klopt, beoordeelt hij niet. Een handtekening kan hij niet zien, en een scan zonder tekstlaag kan hij niet lezen. Wat in art. 111 lid 2 Rv staat, geldt op straffe van nietigheid (art. 120 lid 1 Rv); herstel kan bij exploot, uitgebracht vóór de roldatum (art. 120 lid 2 Rv). Voor de vermeldingen van art. 45 lid 3 Rv geldt dat nietigheid alleen volgt als de gedaagde onredelijk is benadeeld (art. 66 lid 1 Rv).</p>
-      </section>
+      </details>
     </div>
   )
 }
