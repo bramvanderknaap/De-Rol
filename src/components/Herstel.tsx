@@ -204,7 +204,7 @@ export default function Herstel({ stukken, partij, woordAangepast, onPartij, onV
       {!bezigControle && (
         <div className="herstel-knoppen">
           {teDoen.length > 0 && (
-            <button className="knop groot" onClick={herstel} disabled={bezig}>{bezig ? 'Bezig…' : 'Maak indieningsklaar'}</button>
+            <button className="knop groot" onClick={herstel} disabled={bezig}>{bezig ? 'Bezig…' : 'Pls fix!'}</button>
           )}
           <button className={`knop groot${teDoen.length ? ' stil' : ''}`} onClick={downloadAlles} disabled={bezig}>Download als zip</button>
           <button className="tekstknop" onClick={onWis} disabled={bezig}>Opnieuw beginnen</button>
