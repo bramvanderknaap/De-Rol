@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import { genoemdeProducties } from '../lib/verwijzingen'
 import { controleerBestandsnaam, controleerNummering, leesProductienaam, lijktProductie } from '../lib/bestandsnaam'
 import type { Bevinding, Soort, Status, Stuk } from '../lib/types'
+import type { Onderdeel } from '../lib/word'
 import Herstel from './Herstel'
 import Inkorten from './Inkorten'
 
@@ -45,18 +46,29 @@ export default function Stukken() {
     }
   }, [])
 
+  // Word-bestanden: eerst alleen controleren. Aanpassen gebeurt pas als de indiener een voorstel accepteert.
   async function woordToe(bestanden: File[]) {
-    const { pasWordAan } = await import('../lib/word')
+    const { controleerWord } = await import('../lib/word')
     for (const f of bestanden) {
       const id = `w${++teller}`
-      setWoord((w) => [...w, { id, naam: f.name, bezig: true }])
+      setWoord((w) => [...w, { id, naam: f.name, bezig: true, aangepast: [] }])
       try {
-        const r = await pasWordAan(new Uint8Array(await f.arrayBuffer()))
-        setWoord((w) => w.map((x) => (x.id === id ? { ...x, bezig: false, wijzigingen: r.wijzigingen, bytes: r.bytes } : x)))
+        const bytes = new Uint8Array(await f.arrayBuffer())
+        const open = await controleerWord(bytes)
+        setWoord((w) => w.map((x) => (x.id === id ? { ...x, bezig: false, bytes, open } : x)))
       } catch {
         setWoord((w) => w.map((x) => (x.id === id ? { ...x, bezig: false, fout: 'Dit Word-bestand kon niet worden gelezen.' } : x)))
       }
     }
+  }
+
+  async function accepteerWoord(id: string, onderdelen: Onderdeel[]) {
+    const { pasWordAan, controleerWord } = await import('../lib/word')
+    const w = woord.find((x) => x.id === id)
+    if (!w?.bytes) return
+    const r = await pasWordAan(w.bytes, onderdelen)
+    const open = await controleerWord(r.bytes)
+    setWoord((l) => l.map((x) => (x.id === id ? { ...x, bytes: r.bytes, open, aangepast: [...x.aangepast, ...r.wijzigingen] } : x)))
   }
 
   async function voegToe(lijst: FileList | null) {
@@ -192,8 +204,8 @@ export default function Stukken() {
         </ol>
       )}
 
-      {stukken.length > 0 && (
-        <Herstel stukken={stukken} partij={partij} woordAangepast={woord.some((w) => w.wijzigingen?.length)} onPartij={setPartij} onVervang={vervang} onWis={() => { setStukken([]); setOpen(null); setInkort(null) }} />
+      {(stukken.length > 0 || woord.length > 0) && (
+        <Herstel stukken={stukken} woord={woord} partij={partij} onPartij={setPartij} onVervang={vervang} onWoord={accepteerWoord} onWis={() => { setStukken([]); setWoord([]); setOpen(null); setInkort(null) }} />
       )}
 
       {woord.length > 0 && (
@@ -205,7 +217,7 @@ export default function Stukken() {
           <ul className="lijst">
             {woord.map((w) => <WoordRegel key={w.id} w={w} />)}
           </ul>
-          <p className="klein">Open het aangepaste bestand in Word, kijk of het goed staat en sla het op als pdf met de optie PDF/A.</p>
+          {woord.some((w) => w.aangepast.length) && <p className="klein">Sla het aangepaste bestand in Word op als pdf met de optie PDF/A om het in te dienen.</p>}
         </section>
       )}
 
@@ -250,22 +262,26 @@ export default function Stukken() {
   )
 }
 
-type WoordBestand = { id: string; naam: string; bezig: boolean; wijzigingen?: string[]; bytes?: Uint8Array; fout?: string }
+export type WoordBestand = { id: string; naam: string; bezig: boolean; aangepast: string[]; open?: Onderdeel[]; bytes?: Uint8Array; fout?: string }
 
 function WoordRegel({ w }: { w: WoordBestand }) {
   async function haal() {
     const { download } = await import('../lib/herstel')
     download(new Blob([w.bytes! as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), w.naam.replace(/\.docx$/i, ' (aangepast).docx'))
   }
-  const aangepast = !w.bezig && !w.fout && w.wijzigingen!.length > 0
+  const open = w.open?.length ?? 0
+  const status = w.bezig ? 'bezig' : w.fout || open ? 'fout' : 'ok'
+  const sub = w.bezig
+    ? 'Bezig met controleren…'
+    : w.fout ?? [open ? `${open} ${open === 1 ? 'voorstel' : 'voorstellen'} staan hierboven` : 'De opmaak voldoet', w.aangepast.length ? `aangepast: ${w.aangepast.join(', ')}` : ''].filter(Boolean).join('; ') + '.'
   return (
     <li className="regel">
-      <span className={`stip ${w.bezig ? 'bezig' : w.fout ? 'fout' : 'ok'}`} aria-hidden="true" />
+      <span className={`stip ${status}`} aria-hidden="true" />
       <div className="regel-tekst">
         <p className="regel-naam">{w.naam}</p>
-        <p className="regel-sub">{w.bezig ? 'Bezig…' : w.fout ? w.fout : aangepast ? `Aangepast: ${w.wijzigingen!.join(', ')}.` : 'De opmaak voldoet al.'}</p>
+        <p className="regel-sub">{sub}</p>
       </div>
-      {aangepast && <button className="knop klein" onClick={haal}>Download</button>}
+      {w.aangepast.length > 0 && <button className="knop klein" onClick={haal}>Download</button>}
     </li>
   )
 }
