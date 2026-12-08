@@ -2,8 +2,9 @@
 // Proefversie: alleen voor verzonnen of geanonimiseerde stukken, want de tekst gaat naar Anthropic.
 // Claude past niets aan: hij geeft per passage een voorstel, de advocaat kiest wat hij overneemt.
 //
-// Nodig in Vercel (project de-rol): ANTHROPIC_API_KEY en DE_ROL_TOEGANGSCODE.
-// Optioneel: ANTHROPIC_WORKSPACE_ID (als de sleutel niet aan één werkruimte vastzit).
+// Nodig in Vercel (project de-rol): ANTHROPIC_API_KEY.
+// Optioneel: ANTHROPIC_WORKSPACE_ID (als de sleutel niet aan één werkruimte vastzit) en
+// DE_ROL_TOEGANGSCODE (alleen dan wordt om een code gevraagd; Abraham koos op 8 dec 2026 voor geen code).
 import Anthropic from "@anthropic-ai/sdk";
 import { timingSafeEqual } from "node:crypto";
 
@@ -56,15 +57,15 @@ const MATE = {
 
 function codeKlopt(gegeven) {
   const juist = process.env.DE_ROL_TOEGANGSCODE || "";
+  if (!juist) return true; // geen code ingesteld: open voor iedereen
   const a = Buffer.from(String(gegeven || "")), b = Buffer.from(juist);
-  return juist.length > 0 && a.length === b.length && timingSafeEqual(a, b);
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 export default async function handler(req, res) {
   res.setHeader("cache-control", "no-store");
   if (req.method !== "POST") return res.status(405).json({ fout: "alleen POST" });
   if (!process.env.ANTHROPIC_API_KEY) return res.status(503).json({ fout: "geen_sleutel", uitleg: "Er is nog geen API-sleutel ingesteld voor De Rol." });
-  if (!process.env.DE_ROL_TOEGANGSCODE) return res.status(503).json({ fout: "geen_code", uitleg: "Er is nog geen toegangscode ingesteld voor De Rol." });
 
   let body;
   try { body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {}; } catch { return res.status(400).json({ fout: "ongeldige aanvraag" }); }

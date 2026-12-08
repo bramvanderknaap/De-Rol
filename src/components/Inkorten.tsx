@@ -11,6 +11,7 @@ function bewaardeCode() {
 export default function Inkorten({ stuk, onSluit }: { stuk: Stuk; onSluit: () => void }) {
   const tekst = useMemo(() => maakTekst(stuk.tekstPerPagina ?? []), [stuk])
   const [code, setCode] = useState(bewaardeCode)
+  const [codeNodig, setCodeNodig] = useState(false)
   const [mate, setMate] = useState<'licht' | 'flink'>('licht')
   const [bezig, setBezig] = useState(false)
   const [fout, setFout] = useState<string | null>(null)
@@ -31,7 +32,7 @@ export default function Inkorten({ stuk, onSluit }: { stuk: Stuk; onSluit: () =>
     try {
       const r = await fetch('/api/inkorten', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, tekst, mate }) })
       const data = await r.json().catch(() => ({ uitleg: `De server gaf een onverwacht antwoord (${r.status}).` }))
-      if (!r.ok) { setFout(data.uitleg ?? data.fout ?? `Fout ${r.status}`); return }
+      if (!r.ok) { if (data.fout === 'code') setCodeNodig(true); setFout(data.uitleg ?? data.fout ?? `Fout ${r.status}`); return }
       const u = data as Uitkomst
       setUitkomst(u)
       setGekozen(new Set(zoek(tekst, u.wijzigingen).gevonden.map((g) => g.index)))
@@ -80,11 +81,13 @@ export default function Inkorten({ stuk, onSluit }: { stuk: Stuk; onSluit: () =>
                 ))}
               </div>
             </fieldset>
-            <label className="veld">
-              <span>Toegangscode</span>
-              <input type="password" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" />
-            </label>
-            <button className="knop" onClick={vraag} disabled={bezig || !code || tekst.length < 200}>{bezig ? 'Claude leest het stuk…' : 'Vraag een voorstel'}</button>
+            {codeNodig && (
+              <label className="veld">
+                <span>Toegangscode</span>
+                <input type="password" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" />
+              </label>
+            )}
+            <button className="knop" onClick={vraag} disabled={bezig || (codeNodig && !code) || tekst.length < 200}>{bezig ? 'Claude leest het stuk…' : 'Vraag een voorstel'}</button>
             <p className="klein">{bezig ? 'Dit duurt meestal een halve tot anderhalve minuut.' : `${voor.toLocaleString('nl-NL')} woorden, ${paginas} pagina${paginas === 1 ? '' : "'s"}.`}</p>
           </div>
         )}
