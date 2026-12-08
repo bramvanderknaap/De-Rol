@@ -152,7 +152,7 @@ export default function Herstel({ stukken, partij, woordAangepast, onPartij, onV
     setVraagWachtwoord(nodig)
     // Eigen namen alleen bewaren voor bestanden die nog niet hersteld zijn (bijvoorbeeld wachtend op een wachtwoord).
     setEigenNaam((n) => Object.fromEntries(Object.entries(n).filter(([id]) => nodig[id])))
-    const delen = [gelukt ? `${gelukt} bestand${gelukt > 1 ? 'en' : ''} hersteld en opnieuw gecontroleerd.` : '', Object.keys(nodig).length ? 'Vul het wachtwoord in voor de bestanden die erom vragen en klik nog een keer.' : '', ...fouten]
+    const delen = [gelukt ? `${gelukt} bestand${gelukt > 1 ? 'en' : ''} aangepast en opnieuw gecontroleerd.` : '', Object.keys(nodig).length ? 'Vul het wachtwoord in voor de bestanden die erom vragen en klik nog een keer.' : '', ...fouten]
     setMelding(delen.filter(Boolean).join(' '))
     setBezig(false)
   }
@@ -186,14 +186,14 @@ export default function Herstel({ stukken, partij, woordAangepast, onPartij, onV
     : teDoen.length
       ? `${nietInOrde} van ${klaar.length} bestanden ${nietInOrde === 1 ? 'voldoet' : 'voldoen'} nog niet`
       : nietInOrde
-        ? 'De Rol heeft hersteld wat hij kan'
+        ? 'De Rol heeft gedaan wat hij kan'
         : 'Alles voldoet'
   const sub = bezigControle
     ? 'Dit duurt een paar seconden per bestand.'
     : teDoen.length
-      ? `De Rol kan ${teDoen.length} ${teDoen.length === 1 ? 'bestand' : 'bestanden'} zelf herstellen. Je originelen blijven ongewijzigd.`
+      ? `De Rol kan ${teDoen.length} ${teDoen.length === 1 ? 'bestand' : 'bestanden'} zelf indieningsklaar maken. Je originelen blijven ongewijzigd.`
       : hersteldAantal
-        ? 'Download de herstelde bestanden in één zip, met het productieoverzicht erbij.'
+        ? 'Download de aangepaste bestanden in één zip, met het productieoverzicht erbij.'
         : 'Je kunt de bestanden zo indienen, of ze samen downloaden als zip.'
 
   return (
@@ -204,7 +204,7 @@ export default function Herstel({ stukken, partij, woordAangepast, onPartij, onV
       {!bezigControle && (
         <div className="herstel-knoppen">
           {teDoen.length > 0 && (
-            <button className="knop groot" onClick={herstel} disabled={bezig}>{bezig ? 'Bezig met herstellen…' : 'Herstel alles'}</button>
+            <button className="knop groot" onClick={herstel} disabled={bezig}>{bezig ? 'Bezig…' : 'Maak indieningsklaar'}</button>
           )}
           <button className={`knop groot${teDoen.length ? ' stil' : ''}`} onClick={downloadAlles} disabled={bezig}>Download als zip</button>
           <button className="tekstknop" onClick={onWis} disabled={bezig}>Opnieuw beginnen</button>
