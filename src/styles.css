@@ -165,6 +165,10 @@ li.regel:not(.stuk) { display: grid; grid-template-columns: auto minmax(0, 1fr) 
   padding: 0.9rem 1.1rem; background: none; border: 0; text-align: left; cursor: pointer;
 }
 .stuk-kop:hover { background: var(--vlak-2); }
+.stuk-rij { display: flex; align-items: center; }
+.stuk-rij .stuk-kop { flex: 1; min-width: 0; }
+.rondknop.download { flex: none; margin-right: 1.1rem; }
+.rondknop.download svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .regel-tekst { display: grid; gap: 0.1rem; min-width: 0; }
 .regel-naam { overflow-wrap: anywhere; font-weight: 500; }
 .regel-sub { color: var(--tekst-3); font-size: 0.85rem; }

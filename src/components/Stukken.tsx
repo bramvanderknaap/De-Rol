@@ -307,6 +307,11 @@ function teLang(stuk: Pick<Stuk, 'paginas' | 'grootte'>): boolean {
   return (stuk.paginas ?? 0) > MAX_PAGINAS || stuk.grootte > MAX_BYTES
 }
 
+async function haalStuk(stuk: Stuk) {
+  const { download } = await import('../lib/herstel')
+  download(stuk.bestand, stuk.naam)
+}
+
 function StukRegel({ stuk, open, onOpen, onSoort, onWeg, onInkort }: { stuk: Stuk; open: boolean; onOpen: () => void; onSoort: (s: Soort) => void; onWeg: () => void; onInkort?: () => void }) {
   const status = stuk.bezig ? 'bezig' : ergste(stuk.bevindingen)
   const punten = stuk.bevindingen.filter((b) => b.status === 'fout' || b.status === 'let-op').sort((a, b) => VOLGORDE[a.status] - VOLGORDE[b.status])
@@ -314,6 +319,7 @@ function StukRegel({ stuk, open, onOpen, onSoort, onWeg, onInkort }: { stuk: Stu
   const samenvatting = stuk.bezig ? 'Bezig…' : punten.length === 0 ? (stuk.hersteld?.length ? 'Aangepast, voldoet' : 'Voldoet') : `${punten.length} ${punten.length === 1 ? 'punt' : 'punten'}`
   return (
     <li className={`regel stuk${open ? ' open' : ''}`}>
+      <div className="stuk-rij">
       <button className="stuk-kop" aria-expanded={open} onClick={onOpen}>
         <span className={`stip ${status}`} aria-hidden="true" />
         <span className="regel-tekst">
@@ -323,6 +329,12 @@ function StukRegel({ stuk, open, onOpen, onSoort, onWeg, onInkort }: { stuk: Stu
         <span className={`label ${status}`}>{samenvatting}</span>
         <svg className="pijltje" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
       </button>
+        {!stuk.bezig && (
+          <button className="rondknop download" onClick={() => haalStuk(stuk)} aria-label={`Download ${stuk.naam}`} title="Download dit bestand">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5" /><path d="M4.5 16.5v1A2.5 2.5 0 0 0 7 20h10a2.5 2.5 0 0 0 2.5-2.5v-1" /></svg>
+          </button>
+        )}
+      </div>
       {open && (
         <div className="stuk-detail">
           {stuk.hersteld?.length ? <p className="hersteld-door">Aangepast door De Rol: {stuk.hersteld.join(', ')}.</p> : null}
