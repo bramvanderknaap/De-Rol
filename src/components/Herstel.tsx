@@ -22,12 +22,16 @@ const ACTIE_TEKST: Record<Actie, string> = {
   grootte: 'te groot',
 }
 
-export default function Herstel({ stukken, partij, onVervang }: {
+export default function Herstel({ stukken, partij, woordAangepast, onPartij, onVervang, onWis }: {
   stukken: Stuk[]
   partij: 'EIS' | 'GED'
+  woordAangepast?: boolean
+  onPartij: (p: 'EIS' | 'GED') => void
   onVervang: (oud: Stuk, nieuw: { bestand: File; hersteld: string[] }[]) => void
+  onWis: () => void
 }) {
-  const [hernummer, setHernummer] = useState(false)
+  // null = De Rol kiest zelf: nummeren als de nummering niet klopt.
+  const [hernummerKeuze, setHernummer] = useState<boolean | null>(null)
   const [vanaf, setVanaf] = useState(1)
   const [volgorde, setVolgorde] = useState<string[] | null>(null)
   const [eigenNaam, setEigenNaam] = useState<Record<string, string>>({})
@@ -52,6 +56,14 @@ export default function Herstel({ stukken, partij, onVervang }: {
     const plek = new Map(volgorde.map((id, i) => [id, i]))
     return [...gesorteerd].sort((a, b) => (plek.get(a.id) ?? 1e9) - (plek.get(b.id) ?? 1e9))
   }, [klaar, volgorde])
+
+  const nummeringKlopt = useMemo(() => {
+    const nrs = producties.map((p) => leesProductienaam(p.naam))
+    if (nrs.some((n) => !n || !n.partij.startsWith(partij))) return false
+    const uniek = [...new Set(nrs.map((n) => n!.nummer))].sort((a, b) => a - b)
+    return uniek.every((n, i) => n === i + 1)
+  }, [producties, partij])
+  const hernummer = producties.length > 0 && (hernummerKeuze ?? !nummeringKlopt)
 
   const nummers = useMemo(() => {
     const m = new Map<string, string>()
@@ -166,32 +178,87 @@ export default function Herstel({ stukken, partij, onVervang }: {
     setBezig(false)
   }
 
-  if (!klaar.length) return null
+  const bezigControle = stukken.some((s) => s.bezig)
+  const nietInOrde = klaar.filter((s) => s.bevindingen.some((b) => b.status === 'fout' || b.status === 'let-op')).length
+  const hersteldAantal = klaar.filter((s) => s.hersteld?.length).length
+  const titel = bezigControle
+    ? `Bezig met controleren (${klaar.length} van ${stukken.length})`
+    : teDoen.length
+      ? `${nietInOrde} van ${klaar.length} bestanden ${nietInOrde === 1 ? 'voldoet' : 'voldoen'} nog niet`
+      : nietInOrde
+        ? 'De Rol heeft hersteld wat hij kan'
+        : 'Alles voldoet'
+  const sub = bezigControle
+    ? 'Dit duurt een paar seconden per bestand.'
+    : teDoen.length
+      ? `De Rol kan ${teDoen.length} ${teDoen.length === 1 ? 'bestand' : 'bestanden'} zelf herstellen. Je originelen blijven ongewijzigd.`
+      : hersteldAantal
+        ? 'Download de herstelde bestanden in één zip, met het productieoverzicht erbij.'
+        : 'Je kunt de bestanden zo indienen, of ze samen downloaden als zip.'
 
   return (
-    <section className="blok herstel" aria-labelledby="herstel-kop">
-      <div className="blok-kop">
-        <h2 id="herstel-kop">Herstellen</h2>
-        <span className="klein">Je originele bestanden blijven ongewijzigd.</span>
-      </div>
+    <section className="kaart herstel" aria-labelledby="herstel-kop" aria-live="polite">
+      <h2 id="herstel-kop" className="kaart-titel">{titel}</h2>
+      <p className="kaart-sub">{sub}</p>
 
-      <div className="herstel-vak">
-        {producties.length > 0 && (
-          <div className="herstel-instelling">
-            <label className="vink">
-              <input type="checkbox" checked={hernummer} onChange={(e) => setHernummer(e.target.checked)} />
-              Producties opnieuw doorlopend nummeren
+      {!bezigControle && (
+        <div className="herstel-knoppen">
+          {teDoen.length > 0 && (
+            <button className="knop groot" onClick={herstel} disabled={bezig}>{bezig ? 'Bezig met herstellen…' : 'Herstel alles'}</button>
+          )}
+          <button className={`knop groot${teDoen.length ? ' stil' : ''}`} onClick={downloadAlles} disabled={bezig}>Download als zip</button>
+          <button className="tekstknop" onClick={onWis} disabled={bezig}>Opnieuw beginnen</button>
+        </div>
+      )}
+      {voortgang && <p className="herstel-melding" role="status">{voortgang}</p>}
+      {melding && !voortgang && <p className="herstel-melding" role="status">{melding}</p>}
+
+      {plannen.some((p) => vraagWachtwoord[p.stuk.id]) && (
+        <div className="wachtwoorden">
+          {plannen.filter((p) => vraagWachtwoord[p.stuk.id]).map((p) => (
+            <label key={p.stuk.id} className="veld">
+              <span>Wachtwoord voor {p.stuk.naam}</span>
+              <input type="password" value={wachtwoord[p.stuk.id] ?? ''} onChange={(e) => setWachtwoord((w) => ({ ...w, [p.stuk.id]: e.target.value }))} />
             </label>
+          ))}
+        </div>
+      )}
+
+      {zelf.length > 0 && !bezigControle && (
+        <div className="herstel-zelf">
+          <p className="zelf-kop">Dit doe je zelf</p>
+          <ul>
+            {zelf.map((z) => (
+              <li key={z.tekst}>{woordAangepast && z.tekst.startsWith('Pas de opmaak') ? 'Open het aangepaste Word-bestand hieronder, sla het op als pdf met de optie PDF/A en sleep die pdf hierin.' : z.tekst} <span className="klein">({z.namen.length === 1 ? z.namen[0] : `${z.namen.length} bestanden`})</span></li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {!bezigControle && (teDoen.length > 0 || producties.length > 0) && (
+        <details className="herstel-details">
+          <summary>Bekijk en wijzig wat De Rol doet</summary>
+          <div className="herstel-instelling">
+            <label className="veld-inline">
+              Wij procederen voor
+              <select value={partij} onChange={(e) => onPartij(e.target.value as 'EIS' | 'GED')}>
+                <option value="EIS">eiser (EIS)</option>
+                <option value="GED">gedaagde (GED)</option>
+              </select>
+            </label>
+            {producties.length > 0 && (
+              <label className="vink">
+                <input type="checkbox" checked={hernummer} onChange={(e) => setHernummer(e.target.checked)} />
+                Producties doorlopend nummeren
+              </label>
+            )}
             {hernummer && (
               <label className="veld-inline">
-                vanaf nummer
+                vanaf
                 <input type="number" min={1} value={vanaf} onChange={(e) => setVanaf(Math.max(1, Number(e.target.value) || 1))} className="nummer" />
               </label>
             )}
           </div>
-        )}
-
-        {teDoen.length > 0 || plannen.some((p) => nummers.has(p.stuk.id)) ? (
           <ul className="herstel-lijst">
             {plannen.filter((p) => teDoen.includes(p) || nummers.has(p.stuk.id)).map((p) => {
               const i = producties.indexOf(p.stuk)
@@ -201,14 +268,13 @@ export default function Herstel({ stukken, partij, onVervang }: {
                     {p.naam !== p.stuk.naam && <span className="oud">{p.stuk.naam}</span>}
                     <label className="nieuw">
                       <span className="sr">Nieuwe naam voor {p.stuk.naam}</span>
-                      <span aria-hidden="true" className="pijl">→</span>
                       <input value={p.naam.replace(/\.pdf$/i, '')} onChange={(e) => setEigenNaam((n) => ({ ...n, [p.stuk.id]: `${e.target.value}.pdf` }))} />
                     </label>
                   </div>
                   <div className="herstel-wat">
-                    {p.acties.filter((a) => a !== 'grootte').map((a) => (
+                    {p.acties.filter((a) => a !== 'grootte' && a !== 'naam').map((a) => (
                       a === 'beveiliging'
-                        ? <span key={a} className="kenmerk">{ACTIE_TEKST[a]}</span>
+                        ? <span key={a} className="kenmerk aan">{ACTIE_TEKST[a]}</span>
                         : <button key={a} className={`kenmerk schakel${aan(p, a) ? ' aan' : ''}`} aria-pressed={aan(p, a)} onClick={() => wissel(p, a)} title={aan(p, a) ? 'Klik om dit over te slaan' : 'Klik om dit wel te doen'}>{ACTIE_TEKST[a]}</button>
                     ))}
                     {p.acties.includes('grootte') && (
@@ -219,48 +285,18 @@ export default function Herstel({ stukken, partij, onVervang }: {
                     )}
                     {hernummer && i >= 0 && (
                       <span className="schuif">
-                        <button className="knop stil klein-knop" onClick={() => schuif(p.stuk.id, -1)} disabled={i === 0} aria-label={`${p.stuk.naam} eerder`}>↑</button>
-                        <button className="knop stil klein-knop" onClick={() => schuif(p.stuk.id, 1)} disabled={i === producties.length - 1} aria-label={`${p.stuk.naam} later`}>↓</button>
+                        <button className="rondknop" onClick={() => schuif(p.stuk.id, -1)} disabled={i === 0} aria-label={`${p.stuk.naam} eerder`}>↑</button>
+                        <button className="rondknop" onClick={() => schuif(p.stuk.id, 1)} disabled={i === producties.length - 1} aria-label={`${p.stuk.naam} later`}>↓</button>
                       </span>
                     )}
                   </div>
-                  {vraagWachtwoord[p.stuk.id] && (
-                    <label className="veld-inline wachtwoord">
-                      Wachtwoord om dit bestand te openen
-                      <input type="password" value={wachtwoord[p.stuk.id] ?? ''} onChange={(e) => setWachtwoord((w) => ({ ...w, [p.stuk.id]: e.target.value }))} />
-                    </label>
-                  )}
                 </li>
               )
             })}
           </ul>
-        ) : (
-          <p className="klein">Er is niets dat De Rol automatisch hoeft te herstellen.</p>
-        )}
-
-        <div className="herstel-knoppen">
-          {teDoen.length > 0 && (
-            <button className="knop" onClick={herstel} disabled={bezig}>{bezig ? 'Bezig…' : `Herstel ${teDoen.length} bestand${teDoen.length > 1 ? 'en' : ''}`}</button>
-          )}
-          <button className={`knop${teDoen.length ? ' stil' : ''}`} onClick={downloadAlles} disabled={bezig || stukken.some((s) => s.bezig)}>Download alles als zip</button>
-        </div>
-        {voortgang && <p className="herstel-melding" role="status">{voortgang}</p>}
-        {melding && !voortgang && <p className="herstel-melding" role="status">{melding}</p>}
-        {teDoen.some((p) => aan(p, 'ocr') || verklein[p.stuk.id] || aan(p, 'pdfa')) && (
-          <p className="klein">PDF/A: lukt het zonder de pagina's te veranderen, dan gebeurt dat. Anders wordt elke pagina een afbeelding met een doorzoekbare tekstlaag, net als een scan. Tekst herkennen gebeurt op je eigen computer en kost een paar seconden per pagina. Een processtuk kun je beter opnieuw als PDF/A opslaan vanuit Word.</p>
-        )}
-
-        {zelf.length > 0 && (
-          <div className="herstel-zelf">
-            <p className="b-titel">Nog niet automatisch</p>
-            <ul>
-              {zelf.map((z) => (
-                <li key={z.tekst}><span>{z.tekst}</span> <span className="klein">{z.namen.length === 1 ? z.namen[0] : `${z.namen.length} bestanden`}</span></li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </div>
+          <p className="klein">PDF/A en tekstherkenning gebeuren op je eigen computer. Lukt PDF/A niet zonder de pagina's te veranderen, dan wordt elke pagina een afbeelding met een doorzoekbare tekstlaag, net als een scan.</p>
+        </details>
+      )}
     </section>
   )
 }
