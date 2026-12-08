@@ -26,6 +26,7 @@ Regels voor je antwoord:
 - "voorstel" is de nieuwe tekst voor dat stuk; een lege tekst betekent schrappen.
 - "reden" legt in één korte zin uit waarom, in het Nederlands.
 - Wijzigingen overlappen niet en staan in de volgorde van de tekst.
+- Komt een passage vaker letterlijk voor, maak "origineel" dan lang genoeg om uniek te zijn, en geef voor elke plek een eigen wijziging.
 - Schrijf in dezelfde stijl en aanspreekvorm als het stuk.`;
 
 const SCHEMA = {
