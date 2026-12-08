@@ -106,7 +106,7 @@ export async function herstelPdf(bytes: Uint8Array, naam: string, opties: Herste
     } catch (e) {
       const m = String((e as Error)?.message ?? e)
       if (/password/i.test(m)) return { soort: 'wachtwoord', fout: opties.wachtwoord !== undefined }
-      return { soort: 'fout', melding: 'Het bestand kon niet worden geopend om te herstellen.' }
+      return { soort: 'fout', melding: 'Het bestand kon niet worden geopend om aan te passen.' }
     }
     if (heeftEncrypt(werk)) return { soort: 'fout', melding: 'De beveiliging kon niet worden verwijderd.' }
     wat.push('beveiliging verwijderd')

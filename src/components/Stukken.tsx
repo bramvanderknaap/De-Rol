@@ -163,7 +163,7 @@ export default function Stukken() {
     <div className="stukken">
       <section className="intro">
         <h1>Stukken controleren</h1>
-        <p className="lead">Sleep je processtuk en producties hierheen. De Rol controleert ze op de eisen van het procesreglement en herstelt wat hij zelf kan.</p>
+        <p className="lead">Sleep je processtuk en producties hierheen. De Rol controleert ze op de eisen van het procesreglement en stelt aanpassingen voor waar iets niet voldoet.</p>
       </section>
 
       <div
@@ -187,7 +187,7 @@ export default function Stukken() {
       {stukken.length === 0 && woord.length === 0 && (
         <ol className="stappen">
           <li><span className="stap-nr">1</span><div><p className="stap-titel">Controleren</p><p>PDF/A, 25 MB, beveiliging, tekstlaag, bestandsnaam, opmaak en de nummering van producties.</p></div></li>
-          <li><span className="stap-nr">2</span><div><p className="stap-titel">Herstellen</p><p>Met één knop: namen, nummering, beveiliging, PDF/A, tekstherkenning en te grote bestanden.</p></div></li>
+          <li><span className="stap-nr">2</span><div><p className="stap-titel">Aanpassingen accepteren</p><p>Wat niet voldoet, staat direct onder je bestanden met een voorstel. Accepteer een voor een, of alles tegelijk met Pls fix!</p></div></li>
           <li><span className="stap-nr">3</span><div><p className="stap-titel">Downloaden</p><p>Alles in één zip, met het productieoverzicht erbij. Je originelen blijven ongewijzigd.</p></div></li>
         </ol>
       )}
@@ -283,11 +283,19 @@ function BevindingRegel({ b }: { b: Bevinding }) {
   )
 }
 
+// Inkorten alleen aanbieden als het stuk echt te lang is (meer dan 25 pagina's, art. 2.13)
+// of als het bestand boven de grens van 25 MB uitkomt.
+const MAX_PAGINAS = 25
+const MAX_BYTES = 25 * 1000 * 1000
+function teLang(stuk: Pick<Stuk, 'paginas' | 'grootte'>): boolean {
+  return (stuk.paginas ?? 0) > MAX_PAGINAS || stuk.grootte > MAX_BYTES
+}
+
 function StukRegel({ stuk, open, onOpen, onSoort, onWeg, onInkort }: { stuk: Stuk; open: boolean; onOpen: () => void; onSoort: (s: Soort) => void; onWeg: () => void; onInkort?: () => void }) {
   const status = stuk.bezig ? 'bezig' : ergste(stuk.bevindingen)
   const punten = stuk.bevindingen.filter((b) => b.status === 'fout' || b.status === 'let-op').sort((a, b) => VOLGORDE[a.status] - VOLGORDE[b.status])
   const goed = stuk.bevindingen.filter((b) => b.status === 'ok' || b.status === 'info')
-  const samenvatting = stuk.bezig ? 'Bezig…' : punten.length === 0 ? (stuk.hersteld?.length ? 'Hersteld, voldoet' : 'Voldoet') : `${punten.length} ${punten.length === 1 ? 'punt' : 'punten'}`
+  const samenvatting = stuk.bezig ? 'Bezig…' : punten.length === 0 ? (stuk.hersteld?.length ? 'Aangepast, voldoet' : 'Voldoet') : `${punten.length} ${punten.length === 1 ? 'punt' : 'punten'}`
   return (
     <li className={`regel stuk${open ? ' open' : ''}`}>
       <button className="stuk-kop" aria-expanded={open} onClick={onOpen}>
@@ -301,7 +309,7 @@ function StukRegel({ stuk, open, onOpen, onSoort, onWeg, onInkort }: { stuk: Stu
       </button>
       {open && (
         <div className="stuk-detail">
-          {stuk.hersteld?.length ? <p className="hersteld-door">Hersteld door De Rol: {stuk.hersteld.join(', ')}.</p> : null}
+          {stuk.hersteld?.length ? <p className="hersteld-door">Aangepast door De Rol: {stuk.hersteld.join(', ')}.</p> : null}
           {stuk.bezig ? <p className="klein">Bezig met controleren…</p> : punten.length > 0 && <ul className="bevindingen">{punten.map((b, i) => <BevindingRegel key={i} b={b} />)}</ul>}
           {!stuk.bezig && goed.length > 0 && (
             <details className="goed">
@@ -318,7 +326,7 @@ function StukRegel({ stuk, open, onOpen, onSoort, onWeg, onInkort }: { stuk: Stu
               </select>
             </label>
             <span className="acties-rechts">
-              {onInkort && !stuk.bezig && stuk.tekstPerPagina?.some((t) => t.trim()) && (
+              {onInkort && !stuk.bezig && teLang(stuk) && stuk.tekstPerPagina?.some((t) => t.trim()) && (
                 <button className="knop stil klein" onClick={onInkort}>Inkorten</button>
               )}
               <button className="tekstknop" onClick={onWeg}>Verwijderen</button>
