@@ -589,3 +589,7 @@ input.nummer { width: 4.5rem; }
 .voorstel-kop { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 0.35rem; }
 .voorstel-label { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--inkt-3); }
 .voorstel-tekst { white-space: pre-line; line-height: 1.5; }
+button.kenmerk.schakel { font: inherit; font-size: 0.78rem; background: transparent; cursor: pointer; text-decoration: line-through; color: var(--inkt-3); border-style: dashed; }
+button.kenmerk.schakel.aan { text-decoration: none; color: var(--inkt); border-style: solid; background: var(--griffie-zacht); }
+button.kenmerk.schakel:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.kenmerk-keuze { font-size: 0.78rem; padding: 0.15rem 0.4rem; }

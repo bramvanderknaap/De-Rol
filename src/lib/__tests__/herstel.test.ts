@@ -49,8 +49,8 @@ describe('pdf herstellen', () => {
     doc.encrypt({ userPassword: '1234', ownerPassword: 'geheim' })
     const bytes = await doc.save({ useObjectStreams: false })
     expect(await herstelPdf(bytes, 'a.pdf')).toEqual({ soort: 'wachtwoord', fout: false })
-    expect(await herstelPdf(bytes, 'a.pdf', 'fout')).toEqual({ soort: 'wachtwoord', fout: true })
-    const r = await herstelPdf(bytes, 'a.pdf', '1234')
+    expect(await herstelPdf(bytes, 'a.pdf', { wachtwoord: 'fout' })).toEqual({ soort: 'wachtwoord', fout: true })
+    const r = await herstelPdf(bytes, 'a.pdf', { wachtwoord: '1234' })
     expect(r.soort).toBe('ok')
     if (r.soort === 'ok') {
       expect(r.wat).toContain('beveiliging verwijderd')
@@ -63,7 +63,7 @@ describe('pdf herstellen', () => {
   test('te groot: gesplitst in delen onder de grens, met alle pagina\'s', async () => {
     const bytes = await proefPdf(30)
     const grens = Math.floor(bytes.byteLength / 2.5)
-    const r = await herstelPdf(bytes, 'EIS – productie 4 – scans.pdf', undefined, grens)
+    const r = await herstelPdf(bytes, 'EIS – productie 4 – scans.pdf', { grens })
     expect(r.soort).toBe('ok')
     if (r.soort === 'ok') {
       expect(r.delen.length).toBeGreaterThanOrEqual(3)

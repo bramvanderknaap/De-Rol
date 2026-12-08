@@ -244,7 +244,7 @@ export default function Stukken() {
             <div><dt>Elk bestand</dt><dd>PDF/A, maximaal 25 MB, niet beveiligd, een doorzoekbare tekstlaag en een bestandsnaam zonder accenten of symbolen.</dd></div>
             <div><dt>Processtukken</dt><dd>A4, marges van 2,5 cm, 11 punt, regelafstand minimaal 1. Boven 10 pagina's een samenvatting en tussenkopjes, boven 25 pagina's een toelichting op de omvang (art. 2.13).</dd></div>
             <div><dt>Producties</dt><dd>Naam volgens bijlage II, een eigen doorlopende nummering per partij, en of elk nummer in het processtuk wordt genoemd (art. 2.14).</dd></div>
-            <div><dt>Herstellen</dt><dd>Namen zonder accenten en volgens bijlage II, producties doorlopend nummeren, beveiliging verwijderen en te grote bestanden splitsen in delen. Je downloadt alles in één zip, met het productieoverzicht erbij.</dd></div>
+            <div><dt>Herstellen</dt><dd>Namen zonder accenten en volgens bijlage II, producties doorlopend nummeren, beveiliging verwijderen, omzetten naar PDF/A, tekst herkennen in scans (OCR) en te grote bestanden splitsen of verkleinen. Je downloadt alles in één zip, met het productieoverzicht erbij.</dd></div>
           </dl>
           <p className="klein">Een bestand met "productie" in de naam wordt als productie behandeld, de rest als processtuk. Je kunt dat per bestand wijzigen.</p>
         </section>

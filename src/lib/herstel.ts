@@ -75,32 +75,67 @@ function heeftEncrypt(bytes: Uint8Array): boolean {
   return /\/Encrypt\s+(\d+\s+\d+\s+R|<<)/.test(tekst)
 }
 
-// Herstelt beveiliging en grootte. Een bestand dat al goed is, wordt byte voor byte gelaten,
-// zodat een PDF/A-bestand niet onnodig opnieuw wordt opgeslagen.
-export async function herstelPdf(bytes: Uint8Array, naam: string, wachtwoord?: string, grens = MAX_BYTES): Promise<PdfUitslag> {
+export type Opbouwen = (bytes: Uint8Array, opties: { dpi: number; kwaliteit: number }) => Promise<Uint8Array>
+
+export type HerstelOpties = {
+  wachtwoord?: string
+  grens?: number
+  pdfa?: boolean // omzetten naar PDF/A-2b
+  ocr?: boolean // tekst herkennen (en daarmee ook PDF/A)
+  verklein?: boolean // kleiner maken in plaats van splitsen
+  opbouwen?: Opbouwen // route 2: pagina's opnieuw opbouwen met tekstlaag (alleen in de browser)
+}
+
+// Herstelt in deze volgorde: beveiliging, PDF/A en tekstlaag, grootte.
+// Een bestand dat al goed is, wordt byte voor byte gelaten, zodat een PDF/A-bestand niet onnodig opnieuw wordt opgeslagen.
+export async function herstelPdf(bytes: Uint8Array, naam: string, opties: HerstelOpties = {}): Promise<PdfUitslag> {
+  const grens = opties.grens ?? MAX_BYTES
   const beveiligd = heeftEncrypt(bytes)
-  const teGroot = bytes.byteLength > grens
-  if (!beveiligd && !teGroot) return { soort: 'ok', delen: [{ naam, bytes }], wat: [] }
+  const omzetten = !!(opties.pdfa || opties.ocr || opties.verklein)
+  if (!beveiligd && !omzetten && bytes.byteLength <= grens) return { soort: 'ok', delen: [{ naam, bytes }], wat: [] }
 
   const { PDFDocument } = await import('@cantoo/pdf-lib')
-  let doc: Awaited<ReturnType<typeof PDFDocument.load>>
-  try {
-    doc = await PDFDocument.load(bytes, { password: wachtwoord ?? '', updateMetadata: false, ignoreEncryption: false })
-  } catch (e) {
-    const m = String((e as Error)?.message ?? e)
-    if (/password/i.test(m)) return { soort: 'wachtwoord', fout: wachtwoord !== undefined }
-    return { soort: 'fout', melding: 'Het bestand kon niet worden geopend om te herstellen.' }
-  }
-
   const wat: string[] = []
-  if (beveiligd) wat.push('beveiliging verwijderd')
+  let werk = bytes
 
-  if (!teGroot) {
-    const uit = await doc.save({ useObjectStreams: false })
-    if (heeftEncrypt(uit)) return { soort: 'fout', melding: 'De beveiliging kon niet worden verwijderd.' }
-    return { soort: 'ok', delen: [{ naam, bytes: uit }], wat }
+  if (beveiligd) {
+    try {
+      const doc = await PDFDocument.load(bytes, { password: opties.wachtwoord ?? '', updateMetadata: false, ignoreEncryption: false })
+      werk = await doc.save({ useObjectStreams: false })
+    } catch (e) {
+      const m = String((e as Error)?.message ?? e)
+      if (/password/i.test(m)) return { soort: 'wachtwoord', fout: opties.wachtwoord !== undefined }
+      return { soort: 'fout', melding: 'Het bestand kon niet worden geopend om te herstellen.' }
+    }
+    if (heeftEncrypt(werk)) return { soort: 'fout', melding: 'De beveiliging kon niet worden verwijderd.' }
+    wat.push('beveiliging verwijderd')
   }
 
+  const titel = naam.replace(/\.pdf$/i, '')
+  try {
+    if ((opties.verklein || opties.ocr) && opties.opbouwen) {
+      werk = await opties.opbouwen(werk, opties.verklein ? { dpi: 150, kwaliteit: 0.6 } : { dpi: 200, kwaliteit: 0.8 })
+      wat.push(opties.verklein ? 'verkleind' : 'tekst herkend (OCR)', 'PDF/A gemaakt')
+    } else if (opties.pdfa) {
+      const { verklaarPdfA } = await import('./pdfa')
+      const r = await verklaarPdfA(werk, titel)
+      if (r.soort === 'ok') {
+        werk = r.bytes
+        wat.push("PDF/A gemaakt (pagina's ongewijzigd)")
+      } else if (opties.opbouwen) {
+        werk = await opties.opbouwen(werk, { dpi: 200, kwaliteit: 0.8 })
+        wat.push(`PDF/A gemaakt als scan met tekstlaag (${r.belemmeringen.join(', ').toLowerCase()})`)
+      } else {
+        return { soort: 'fout', melding: `PDF/A lukt niet: ${r.belemmeringen.join(', ').toLowerCase()}.` }
+      }
+    }
+  } catch {
+    return { soort: 'fout', melding: 'Omzetten is mislukt. Het bestand is mogelijk beschadigd.' }
+  }
+
+  if (werk.byteLength <= grens) return { soort: 'ok', delen: [{ naam, bytes: werk }], wat }
+
+  const doc = await PDFDocument.load(werk, { updateMetadata: false })
   const delen = await splits(doc, PDFDocument, naam, grens)
   if (!delen) return { soort: 'fout', melding: 'Het bestand kon niet klein genoeg worden gesplitst. Eén pagina is mogelijk al groter dan 25 MB.' }
   wat.push(`gesplitst in ${delen.length} delen`)

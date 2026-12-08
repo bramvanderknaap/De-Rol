@@ -1,20 +1,25 @@
 import { useMemo, useState } from 'react'
 import { leesProductienaam } from '../lib/bestandsnaam'
-import { download, herstelPdf, losNummer, maakZip, MAX_BYTES, nummerProducties, productieNaam, productieoverzicht, schoneNaam, type Herstelde } from '../lib/herstel'
+import { download, herstelPdf, losNummer, omschrijvingUit, maakZip, MAX_BYTES, nummerProducties, productieNaam, productieoverzicht, schoneNaam, type Herstelde } from '../lib/herstel'
 import type { Stuk } from '../lib/types'
 
 // Wat De Rol (nog) niet zelf kan herstellen, met wat je dan zelf doet.
 const ZELF: { titel: RegExp; tekst: string }[] = [
-  { titel: /^Geen PDF\/A/, tekst: 'Opnieuw opslaan als PDF/A (in Word: Opslaan als, pdf, Opties, "PDF/A-compatibel").' },
-  { titel: /tekstlaag|OCR|doorzoekba/i, tekst: 'Laat de scan herkennen (OCR), bijvoorbeeld in Adobe Acrobat.' },
   { titel: /marge|A4|punt|regelafstand|letter/i, tekst: 'Pas de opmaak aan in het Word-bestand en maak opnieuw een pdf.' },
   { titel: /samenvatting|tussenkopjes|toelichting/i, tekst: 'Inhoudelijk: dit blijft aan de advocaat.' },
 ]
 
-export type Plan = { stuk: Stuk; naam: string; beveiligd: boolean; teGroot: boolean }
+type Actie = 'naam' | 'beveiliging' | 'pdfa' | 'ocr' | 'grootte'
+export type Plan = { stuk: Stuk; naam: string; acties: Actie[] }
 
-function isBeveiligd(s: Stuk) {
-  return s.bevindingen.some((b) => b.titel === 'Beveiligd bestand' || b.titel === 'Met wachtwoord beveiligd')
+const heeft = (s: Stuk, titel: string | RegExp) => s.bevindingen.some((b) => b.status !== 'ok' && (typeof titel === 'string' ? b.titel === titel : titel.test(b.titel)))
+
+const ACTIE_TEKST: Record<Actie, string> = {
+  naam: 'nieuwe naam',
+  beveiliging: 'beveiliging eraf',
+  pdfa: 'PDF/A maken',
+  ocr: 'tekst herkennen (OCR)',
+  grootte: 'te groot',
 }
 
 export default function Herstel({ stukken, partij, onVervang }: {
@@ -30,6 +35,9 @@ export default function Herstel({ stukken, partij, onVervang }: {
   const [vraagWachtwoord, setVraagWachtwoord] = useState<Record<string, boolean>>({})
   const [bezig, setBezig] = useState(false)
   const [melding, setMelding] = useState<string | null>(null)
+  const [uitgezet, setUitgezet] = useState<Record<string, Actie[]>>({})
+  const [verklein, setVerklein] = useState<Record<string, boolean>>({})
+  const [voortgang, setVoortgang] = useState<string | null>(null)
 
   const klaar = stukken.filter((s) => !s.bezig)
 
@@ -57,13 +65,34 @@ export default function Herstel({ stukken, partij, onVervang }: {
       if (nummers.has(s.id)) return nummers.get(s.id)!
       const p = s.soort === 'productie' ? leesProductienaam(s.naam) : null
       if (p) return productieNaam(p.partij, p.nummer, p.omschrijving.replace(/\s*\bdeel\s+\d+\b/i, ''), p.deel)
+      // Productie met een nummer maar zonder het patroon ("Prod. 3 - scans"): naar het patroon van bijlage II.
+      const nr = s.soort === 'productie' ? losNummer(s.naam) : undefined
+      if (nr) return productieNaam(partij, nr, omschrijvingUit(s.naam))
       return schoneNaam(s.naam)
     }
     const volgordeStukken = [...klaar.filter((s) => s.soort === 'processtuk'), ...producties]
-    return volgordeStukken.map((s) => ({ stuk: s, naam: eigenNaam[s.id] ?? voorstel(s), beveiligd: isBeveiligd(s), teGroot: s.grootte > MAX_BYTES }))
-  }, [klaar, producties, nummers, eigenNaam])
+    return volgordeStukken.map((s) => {
+      const naam = eigenNaam[s.id] ?? voorstel(s)
+      const acties: Actie[] = []
+      if (naam !== s.naam) acties.push('naam')
+      if (heeft(s, 'Beveiligd bestand') || heeft(s, 'Met wachtwoord beveiligd')) acties.push('beveiliging')
+      // Tekst herkennen maakt van elke pagina een afbeelding: wel voor scans en producties, niet voor een processtuk.
+      if (s.soort === 'productie' && heeft(s, 'Weinig of geen doorzoekbare tekst')) acties.push('ocr')
+      else if (heeft(s, 'Geen PDF/A')) acties.push('pdfa')
+      if (s.grootte > MAX_BYTES) acties.push('grootte')
+      return { stuk: s, naam, acties }
+    })
+  }, [klaar, producties, nummers, eigenNaam, partij])
 
-  const teDoen = plannen.filter((p) => p.naam !== p.stuk.naam || p.beveiligd || p.teGroot)
+  const aan = (p: Plan, a: Actie) => p.acties.includes(a) && !(uitgezet[p.stuk.id] ?? []).includes(a)
+  // Beveiliging en grootte moeten altijd: anders weigert Mijn Rechtspraak het bestand.
+  const teDoen = plannen.filter((p) => p.acties.some((a) => a === 'beveiliging' || a === 'grootte' || aan(p, a)))
+  function wissel(p: Plan, a: Actie) {
+    setUitgezet((u) => {
+      const lijst = u[p.stuk.id] ?? []
+      return { ...u, [p.stuk.id]: lijst.includes(a) ? lijst.filter((x) => x !== a) : [...lijst, a] }
+    })
+  }
 
   const zelf = useMemo(() => {
     const uit: { tekst: string; namen: string[] }[] = []
@@ -89,15 +118,25 @@ export default function Herstel({ stukken, partij, onVervang }: {
     const nodig: Record<string, boolean> = {}
     let gelukt = 0
     const fouten: string[] = []
+    const { bouwOpnieuw } = await import('../lib/scan')
     for (const p of teDoen) {
       const bytes = new Uint8Array(await p.stuk.bestand.arrayBuffer())
-      const r = await herstelPdf(bytes, p.naam, wachtwoord[p.stuk.id] || undefined)
+      const naamKort = p.stuk.naam.replace(/\.pdf$/i, '')
+      setVoortgang(`Bezig met ${naamKort}…`)
+      const r = await herstelPdf(bytes, aan(p, 'naam') ? p.naam : p.stuk.naam, {
+        wachtwoord: wachtwoord[p.stuk.id] || undefined,
+        pdfa: aan(p, 'pdfa'),
+        ocr: aan(p, 'ocr'),
+        verklein: p.acties.includes('grootte') && !!verklein[p.stuk.id],
+        opbouwen: (b, o) => bouwOpnieuw(b, naamKort, { ...o, voortgang: (i, n) => setVoortgang(`${naamKort}: pagina ${i} van ${n}`) }),
+      })
       if (r.soort === 'wachtwoord') { nodig[p.stuk.id] = true; if (r.fout) fouten.push(`${p.stuk.naam}: wachtwoord klopt niet`); continue }
       if (r.soort === 'fout') { fouten.push(`${p.stuk.naam}: ${r.melding}`); continue }
-      const wat = [...(p.naam !== p.stuk.naam ? [`hernoemd (was "${p.stuk.naam}")`] : []), ...r.wat]
+      const wat = [...(aan(p, 'naam') && p.naam !== p.stuk.naam ? [`hernoemd (was "${p.stuk.naam}")`] : []), ...r.wat]
       onVervang(p.stuk, r.delen.map((d) => ({ bestand: new File([d.bytes as BlobPart], d.naam, { type: 'application/pdf' }), hersteld: wat })))
       gelukt++
     }
+    setVoortgang(null)
     setVraagWachtwoord(nodig)
     // Eigen namen alleen bewaren voor bestanden die nog niet hersteld zijn (bijvoorbeeld wachtend op een wachtwoord).
     setEigenNaam((n) => Object.fromEntries(Object.entries(n).filter(([id]) => nodig[id])))
@@ -167,9 +206,17 @@ export default function Herstel({ stukken, partij, onVervang }: {
                     </label>
                   </div>
                   <div className="herstel-wat">
-                    {p.naam !== p.stuk.naam && <span className="kenmerk">nieuwe naam</span>}
-                    {p.beveiligd && <span className="kenmerk">beveiliging eraf</span>}
-                    {p.teGroot && <span className="kenmerk">splitsen in delen</span>}
+                    {p.acties.filter((a) => a !== 'grootte').map((a) => (
+                      a === 'beveiliging'
+                        ? <span key={a} className="kenmerk">{ACTIE_TEKST[a]}</span>
+                        : <button key={a} className={`kenmerk schakel${aan(p, a) ? ' aan' : ''}`} aria-pressed={aan(p, a)} onClick={() => wissel(p, a)} title={aan(p, a) ? 'Klik om dit over te slaan' : 'Klik om dit wel te doen'}>{ACTIE_TEKST[a]}</button>
+                    ))}
+                    {p.acties.includes('grootte') && (
+                      <select className="kenmerk-keuze" value={verklein[p.stuk.id] ? 'verklein' : 'splits'} onChange={(e) => setVerklein((v) => ({ ...v, [p.stuk.id]: e.target.value === 'verklein' }))} aria-label={`Te groot: ${p.stuk.naam}`}>
+                        <option value="splits">te groot: splitsen</option>
+                        <option value="verklein">te groot: verkleinen</option>
+                      </select>
+                    )}
                     {hernummer && i >= 0 && (
                       <span className="schuif">
                         <button className="knop stil klein-knop" onClick={() => schuif(p.stuk.id, -1)} disabled={i === 0} aria-label={`${p.stuk.naam} eerder`}>↑</button>
@@ -197,7 +244,11 @@ export default function Herstel({ stukken, partij, onVervang }: {
           )}
           <button className={`knop${teDoen.length ? ' stil' : ''}`} onClick={downloadAlles} disabled={bezig || stukken.some((s) => s.bezig)}>Download alles als zip</button>
         </div>
-        {melding && <p className="herstel-melding" role="status">{melding}</p>}
+        {voortgang && <p className="herstel-melding" role="status">{voortgang}</p>}
+        {melding && !voortgang && <p className="herstel-melding" role="status">{melding}</p>}
+        {teDoen.some((p) => aan(p, 'ocr') || verklein[p.stuk.id] || aan(p, 'pdfa')) && (
+          <p className="klein">PDF/A: lukt het zonder de pagina's te veranderen, dan gebeurt dat. Anders wordt elke pagina een afbeelding met een doorzoekbare tekstlaag, net als een scan. Tekst herkennen gebeurt op je eigen computer en kost een paar seconden per pagina. Een processtuk kun je beter opnieuw als PDF/A opslaan vanuit Word.</p>
+        )}
 
         {zelf.length > 0 && (
           <div className="herstel-zelf">
