@@ -1,3 +1,4 @@
+import { herstelTekens } from './tekens'
 import type { Bevinding } from './types'
 
 export type Partij = 'EIS' | 'GED'
@@ -47,8 +48,18 @@ export function controleerBestandsnaam(naam: string): Bevinding[] {
       bron: 'Art. 2.6, voetnoot 2',
     })
   }
-  const accenten = [...new Set([...basis].filter((t) => /\p{L}/u.test(t) && !/[A-Za-z]/.test(t)))]
-  const symbolen = [...new Set([...basis].filter((t) => !/\p{L}/u.test(t) && !TOEGESTAAN.test(t)))]
+  const bedoeld = herstelTekens(basis)
+  if (bedoeld !== basis) {
+    uit.push({
+      status: 'fout',
+      titel: 'Verminkte tekens in de naam',
+      uitleg: `De naam is waarschijnlijk verminkt bij het uitpakken van een zip. Bedoeld is "${bedoeld}". Gebruik alleen letters zonder accent, cijfers, spaties en streepjes.`,
+      bron: 'Rechtspraak, veelgestelde vragen digitaal procederen',
+    })
+  }
+  const verminkt = bedoeld !== basis
+  const accenten = verminkt ? [] : [...new Set([...basis].filter((t) => /\p{L}/u.test(t) && !/[A-Za-z]/.test(t)))]
+  const symbolen = verminkt ? [] : [...new Set([...basis].filter((t) => !/\p{L}/u.test(t) && !TOEGESTAAN.test(t)))]
   if (accenten.length) {
     uit.push({
       status: 'fout',
@@ -65,7 +76,7 @@ export function controleerBestandsnaam(naam: string): Bevinding[] {
       bron: 'Rechtspraak, veelgestelde vragen digitaal procederen',
     })
   }
-  if (!accenten.length && !symbolen.length && /\.pdf$/i.test(naam)) {
+  if (!verminkt && !accenten.length && !symbolen.length && /\.pdf$/i.test(naam)) {
     uit.push({ status: 'ok', titel: 'Bestandsnaam zonder accenten of symbolen', bron: 'Rechtspraak, veelgestelde vragen digitaal procederen' })
   }
   if (lijktProductie(naam)) {

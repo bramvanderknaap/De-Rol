@@ -2,6 +2,7 @@
 // elke functie hier maakt een nieuw bestand.
 
 import { leesProductienaam } from './bestandsnaam'
+import { herstelTekens } from './tekens'
 
 // Bron: Rechtspraak, "Een bestand kan tot 25 MB groot zijn". We nemen de voorzichtige lezing: 25.000.000 bytes.
 export const MAX_BYTES = 25 * 1000 * 1000
@@ -19,7 +20,7 @@ export function zonderAccenten(s: string): string {
 }
 
 export function schoneBasis(s: string): string {
-  return zonderAccenten(s)
+  return zonderAccenten(herstelTekens(s))
     .replace(/(\p{L})['’‘`´](\p{L})/gu, '$1$2') // foto's -> fotos
     .replace(/[^A-Za-z0-9 ._\-–]/g, ' ')
     .replace(/\s+/g, ' ')

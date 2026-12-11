@@ -55,20 +55,32 @@ export default function Stukken() {
       try {
         const bytes = new Uint8Array(await f.arrayBuffer())
         const open = await controleerWord(bytes)
-        setWoord((w) => w.map((x) => (x.id === id ? { ...x, bezig: false, bytes, open } : x)))
+        // Ook de naam: de pdf die je uit Word opslaat, krijgt meestal dezelfde naam.
+        const { schoneBasis } = await import('../lib/herstel')
+        const schoon = `${schoneBasis(f.name.replace(/\.docx$/i, '')) || 'stuk'}.docx`
+        setWoord((w) => w.map((x) => (x.id === id ? { ...x, bezig: false, bytes, open, nieuweNaam: schoon !== f.name ? schoon : undefined } : x)))
       } catch {
         setWoord((w) => w.map((x) => (x.id === id ? { ...x, bezig: false, fout: 'Dit Word-bestand kon niet worden gelezen.' } : x)))
       }
     }
   }
 
-  async function accepteerWoord(id: string, onderdelen: Onderdeel[]) {
+  async function accepteerWoord(id: string, keuze: (Onderdeel | 'naam')[]) {
     const { pasWordAan, controleerWord } = await import('../lib/word')
     const w = woord.find((x) => x.id === id)
     if (!w?.bytes) return
-    const r = await pasWordAan(w.bytes, onderdelen)
-    const open = await controleerWord(r.bytes)
-    setWoord((l) => l.map((x) => (x.id === id ? { ...x, bytes: r.bytes, open, aangepast: [...x.aangepast, ...r.wijzigingen] } : x)))
+    const onderdelen = keuze.filter((k): k is Onderdeel => k !== 'naam')
+    const r = onderdelen.length ? await pasWordAan(w.bytes, onderdelen) : { bytes: w.bytes, wijzigingen: [] as string[] }
+    const open = onderdelen.length ? await controleerWord(r.bytes) : w.open
+    const hernoem = keuze.includes('naam') && w.nieuweNaam
+    setWoord((l) => l.map((x) => (x.id === id ? {
+      ...x,
+      bytes: r.bytes,
+      open,
+      naam: hernoem ? x.nieuweNaam! : x.naam,
+      nieuweNaam: hernoem ? undefined : x.nieuweNaam,
+      aangepast: [...x.aangepast, ...(hernoem ? [`hernoemd (was "${x.naam}")`] : []), ...r.wijzigingen],
+    } : x)))
   }
 
   async function voegToe(lijst: FileList | null) {
@@ -262,14 +274,19 @@ export default function Stukken() {
   )
 }
 
-export type WoordBestand = { id: string; naam: string; bezig: boolean; aangepast: string[]; open?: Onderdeel[]; bytes?: Uint8Array; fout?: string }
+export type WoordBestand = { id: string; naam: string; bezig: boolean; aangepast: string[]; open?: Onderdeel[]; nieuweNaam?: string; bytes?: Uint8Array; fout?: string }
+
+// Naam van het aangepaste Word-bestand, zonder haakjes (die mogen niet in een bestandsnaam voor Mijn Rechtspraak).
+export function aangepasteNaam(naam: string): string {
+  return /\baangepast\.docx$/i.test(naam) ? naam : naam.replace(/\.docx$/i, ' aangepast.docx')
+}
 
 function WoordRegel({ w }: { w: WoordBestand }) {
   async function haal() {
     const { download } = await import('../lib/herstel')
-    download(new Blob([w.bytes! as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), w.naam.replace(/\.docx$/i, ' (aangepast).docx'))
+    download(new Blob([w.bytes! as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), aangepasteNaam(w.naam))
   }
-  const open = w.open?.length ?? 0
+  const open = (w.open?.length ?? 0) + (w.nieuweNaam ? 1 : 0)
   const status = w.bezig ? 'bezig' : w.fout || open ? 'fout' : 'ok'
   const sub = w.bezig
     ? 'Bezig met controleren…'
