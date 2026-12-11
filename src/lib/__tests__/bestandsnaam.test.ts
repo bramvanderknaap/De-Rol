@@ -23,3 +23,16 @@ describe('bestandsnamen (bijlage II)', () => {
     expect([...genoemdeProducties('Zie productie 3 en producties 5 t/m 7, en productie 9.')].sort((a, b) => a - b)).toEqual([3, 5, 6, 7, 9])
   })
 })
+
+describe('verminkte tekens na uitpakken van een zip', () => {
+  it('codetabel 850 en Latin-1 worden herkend en hersteld', async () => {
+    const { herstelTekens } = await import('../tekens')
+    const { schoneNaam } = await import('../herstel')
+    expect(herstelTekens('Dagvaarding warmtepomp d├®finitief')).toBe('Dagvaarding warmtepomp définitief')
+    expect(herstelTekens('dÃ©finitief')).toBe('définitief')
+    expect(herstelTekens('définitief')).toBe('définitief')
+    expect(schoneNaam('Dagvaarding warmtepomp d├®finitief.pdf')).toBe('Dagvaarding warmtepomp definitief.pdf')
+    const b = controleerBestandsnaam('Dagvaarding warmtepomp d├®finitief.pdf')
+    expect(b.map((x) => x.titel)).toEqual(['Verminkte tekens in de naam'])
+  })
+})

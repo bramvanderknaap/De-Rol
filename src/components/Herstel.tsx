@@ -3,7 +3,7 @@ import { leesProductienaam } from '../lib/bestandsnaam'
 import { download, herstelPdf, losNummer, omschrijvingUit, maakZip, MAX_BYTES, nummerProducties, productieNaam, productieoverzicht, schoneNaam, type Herstelde } from '../lib/herstel'
 import type { Stuk } from '../lib/types'
 import type { Onderdeel } from '../lib/word'
-import type { WoordBestand } from './Stukken'
+import { aangepasteNaam, type WoordBestand } from './Stukken'
 
 type Actie = 'naam' | 'beveiliging' | 'pdfa' | 'ocr' | 'grootte'
 export type Plan = { stuk: Stuk; naam: string; acties: Actie[] }
@@ -28,16 +28,18 @@ const VOORSTEL: Record<Actie, string> = {
 const VOLGORDE_ACTIE: Actie[] = ['beveiliging', 'naam', 'ocr', 'pdfa', 'grootte']
 
 type Item = { plan: Plan; actie: Actie; key: string }
-type WoordItem = { w: WoordBestand; onderdeel: Onderdeel; key: string }
+type WoordItem = { w: WoordBestand; onderdeel: Onderdeel | 'naam'; key: string }
 
 // Opmaak van een Word-bestand (art. 2.13).
-const WOORD_PROBLEEM: Record<Onderdeel, string> = {
+const WOORD_PROBLEEM: Record<Onderdeel | 'naam', string> = {
+  naam: 'Bestandsnaam voldoet niet',
   pagina: 'Paginaformaat is geen A4',
   marge: 'Marges kleiner dan 2,5 cm',
   letter: 'Lettergrootte kleiner dan 11 punt',
   regel: 'Regelafstand kleiner dan 1',
 }
-const WOORD_VOORSTEL: Record<Onderdeel, string> = {
+const WOORD_VOORSTEL: Record<Onderdeel | 'naam', string> = {
+  naam: 'Nieuwe naam',
   pagina: 'Paginaformaat naar A4',
   marge: 'Marges naar 2,5 cm',
   letter: 'Lopende tekst naar 11 punt (voetnoten blijven zoals ze zijn)',
@@ -50,7 +52,7 @@ export default function Herstel({ stukken, woord, partij, onPartij, onVervang, o
   partij: 'EIS' | 'GED'
   onPartij: (p: 'EIS' | 'GED') => void
   onVervang: (oud: Stuk, nieuw: { bestand: File; hersteld: string[] }[]) => void
-  onWoord: (id: string, onderdelen: Onderdeel[]) => Promise<void>
+  onWoord: (id: string, onderdelen: (Onderdeel | 'naam')[]) => Promise<void>
   onWis: () => void
 }) {
   // null = De Rol kiest zelf: nummeren als de nummering niet klopt.
@@ -122,7 +124,7 @@ export default function Herstel({ stukken, woord, partij, onPartij, onVervang, o
   // Elke aanpassing is een eigen regel; volgorde: per bestand, beveiliging eerst.
   const items: Item[] = useMemo(() => plannen.flatMap((p) =>
     [...p.acties].sort((a, b) => VOLGORDE_ACTIE.indexOf(a) - VOLGORDE_ACTIE.indexOf(b)).map((actie) => ({ plan: p, actie, key: `${p.stuk.id}:${actie}` }))), [plannen])
-  const woordItems: WoordItem[] = useMemo(() => woord.flatMap((w) => (w.bezig || w.fout ? [] : (w.open ?? []).map((onderdeel) => ({ w, onderdeel, key: `${w.id}:${onderdeel}` })))), [woord])
+  const woordItems: WoordItem[] = useMemo(() => woord.flatMap((w) => (w.bezig || w.fout ? [] : [...(w.nieuweNaam ? ['naam' as const] : []), ...(w.open ?? [])].map((onderdeel) => ({ w, onderdeel, key: `${w.id}:${onderdeel}` })))), [woord])
   const totaal = items.length + woordItems.length
 
   function schuif(id: string, richting: -1 | 1) {
@@ -138,7 +140,7 @@ export default function Herstel({ stukken, woord, partij, onPartij, onVervang, o
   async function accepteer(gekozen: Item[], woordGekozen: WoordItem[] = []) {
     setBezig(true)
     setMelding(null)
-    const perWoord = new Map<string, Onderdeel[]>()
+    const perWoord = new Map<string, (Onderdeel | 'naam')[]>()
     for (const it of woordGekozen) perWoord.set(it.w.id, [...(perWoord.get(it.w.id) ?? []), it.onderdeel])
     for (const [id, onderdelen] of perWoord) {
       setActief(onderdelen.map((o) => `${id}:${o}`))
@@ -189,7 +191,7 @@ export default function Herstel({ stukken, woord, partij, onPartij, onVervang, o
     setBezig(true)
     const bestanden: Herstelde[] = []
     for (const s of stukken) bestanden.push({ naam: s.naam, bytes: new Uint8Array(await s.bestand.arrayBuffer()) })
-    for (const w of woord) if (w.bytes && w.aangepast.length) bestanden.push({ naam: w.naam.replace(/\.docx$/i, ' (aangepast).docx'), bytes: w.bytes })
+    for (const w of woord) if (w.bytes && w.aangepast.length) bestanden.push({ naam: aangepasteNaam(w.naam), bytes: w.bytes })
     // Eén regel per productie; delen samen, met opgetelde pagina's.
     const rijen = new Map<number, { nummer: number; omschrijving: string; paginas?: number }>()
     for (const s of producties) {
@@ -256,7 +258,7 @@ export default function Herstel({ stukken, woord, partij, onPartij, onVervang, o
                 <div className="aanp-tekst">
                   <p className="aanp-probleem"><span className="stip fout" aria-hidden="true" />{WOORD_PROBLEEM[it.onderdeel]}</p>
                   <p className="aanp-bestand">{it.w.naam}</p>
-                  <div className="aanp-voorstel"><span>{WOORD_VOORSTEL[it.onderdeel]}</span></div>
+                  <div className="aanp-voorstel"><span>{it.onderdeel === 'naam' ? <>Wordt <strong>{it.w.nieuweNaam}</strong></> : WOORD_VOORSTEL[it.onderdeel]}</span></div>
                 </div>
                 <button className="knop stil klein" onClick={() => accepteer([], [it])} disabled={bezig}>{actief.includes(it.key) ? 'Bezig…' : 'Accepteren'}</button>
               </li>
