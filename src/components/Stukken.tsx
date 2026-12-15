@@ -1,17 +1,13 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { genoemdeProducties } from '../lib/verwijzingen'
-import { controleerBestandsnaam, controleerNummering, leesProductienaam, lijktProductie } from '../lib/bestandsnaam'
+import { dossierBevindingen, ergste, sorteerProducties, VOLGORDE } from '../lib/dossier'
+import { controleerBestandsnaam, lijktProductie } from '../lib/bestandsnaam'
 import type { Bevinding, Soort, Status, Stuk } from '../lib/types'
 import type { Onderdeel } from '../lib/word'
 import Herstel from './Herstel'
 import Inkorten from './Inkorten'
+import { pakUit } from '../lib/uitpakken'
 
-const VOLGORDE: Record<Status, number> = { fout: 0, 'let-op': 1, info: 2, ok: 3 }
 const LABEL: Record<Status, string> = { fout: 'Voldoet niet', 'let-op': 'Controleren', info: 'Ter info', ok: 'Voldoet' }
-
-function ergste(b: Bevinding[]): Status {
-  return b.reduce<Status>((s, x) => (VOLGORDE[x.status] < VOLGORDE[s] ? x.status : s), 'ok')
-}
 
 function mb(bytes: number) {
   if (bytes < 1000 * 1000) return `${Math.max(1, Math.round(bytes / 1000))} kB`
@@ -125,39 +121,9 @@ export default function Stukken() {
   }
 
   const processtukken = stukken.filter((s) => s.soort === 'processtuk')
-  const producties = useMemo(
-    () =>
-      stukken
-        .filter((s) => s.soort === 'productie')
-        .map((s) => ({ stuk: s, naam: leesProductienaam(s.naam) }))
-        .sort((a, b) => (a.naam?.partij ?? 'ZZZ').localeCompare(b.naam?.partij ?? 'ZZZ') || (a.naam?.nummer ?? 1e9) - (b.naam?.nummer ?? 1e9) || (a.naam?.deel ?? 0) - (b.naam?.deel ?? 0)),
-    [stukken],
-  )
+  const producties = useMemo(() => sorteerProducties(stukken), [stukken])
 
-  // Dossiercontroles: nummering (art. 2.14) en verwijzingen in de processtukken.
-  const dossier = useMemo(() => {
-    const uit: Bevinding[] = []
-    const namen = producties.flatMap((p) => (p.naam ? [p.naam] : []))
-    for (const n of controleerNummering(namen)) {
-      if (n.dubbel.length) uit.push({ status: 'fout', titel: `${n.partij}: productienummer dubbel (${n.dubbel.join(', ')})`, uitleg: 'Iedere partij hanteert een eigen doorlopende nummering.', bron: 'Art. 2.14' })
-      if (n.ontbreekt.length) uit.push({ status: 'let-op', titel: `${n.partij}: nummer ${n.ontbreekt.join(', ')} ontbreekt`, uitleg: `De nummering loopt tot ${n.hoogste}. Als deze producties eerder zijn ingediend, is dit in orde.`, bron: 'Art. 2.14' })
-      if (!n.dubbel.length && !n.ontbreekt.length) uit.push({ status: 'ok', titel: `${n.partij}: producties 1 tot en met ${n.hoogste} doorlopend genummerd`, bron: 'Art. 2.14' })
-    }
-    const eigen = new Set(namen.filter((n) => n.partij.startsWith(partij)).map((n) => n.nummer))
-    const klaar = processtukken.filter((p) => !p.bezig && p.tekstPerPagina)
-    if (klaar.length && producties.length) {
-      const genoemd = new Set<number>()
-      for (const p of klaar) for (const n of genoemdeProducties(p.tekstPerPagina!.join('\n'))) genoemd.add(n)
-      const nietBij = [...genoemd].filter((n) => !eigen.has(n)).sort((a, b) => a - b)
-      const nietGenoemd = [...eigen].filter((n) => !genoemd.has(n)).sort((a, b) => a - b)
-      if (nietBij.length) uit.push({ status: 'let-op', titel: `Genoemd maar niet bijgevoegd: productie ${nietBij.join(', ')}`, uitleg: `Het processtuk noemt deze nummers, maar ze zitten niet bij de producties van ${partij === 'EIS' ? 'eiser' : 'gedaagde'}. Het kan gaan om eerder ingediende producties of producties van de wederpartij.`, bron: 'Art. 2.14' })
-      if (nietGenoemd.length) uit.push({ status: 'let-op', titel: `Bijgevoegd maar niet genoemd: productie ${nietGenoemd.join(', ')}`, uitleg: 'In het processtuk worden het nummer en de relevante passages van elke productie aangeduid.', bron: 'Art. 2.14' })
-      if (!nietBij.length && !nietGenoemd.length && eigen.size) uit.push({ status: 'ok', titel: 'Elke productie wordt in het processtuk genoemd', bron: 'Art. 2.14' })
-    }
-    const zonderPatroon = producties.filter((p) => !p.naam).length
-    if (zonderPatroon) uit.push({ status: 'let-op', titel: `${zonderPatroon} productie${zonderPatroon > 1 ? 's' : ''} zonder herkenbaar nummer`, uitleg: 'Die tellen niet mee in de nummering en het overzicht. Geef ze een naam als "EIS – productie 1 – koopovereenkomst".', bron: 'Bijlage II, 10.2.2' })
-    return uit.sort((a, b) => VOLGORDE[a.status] - VOLGORDE[b.status])
-  }, [producties, processtukken, partij])
+  const dossier = useMemo(() => dossierBevindingen(stukken, partij), [stukken, partij])
 
   // Eén regel per productie: delen ("deel 1", "deel 2") samen, met opgetelde pagina's.
   const overzicht = useMemo(() => {
@@ -381,40 +347,4 @@ function StukRegel({ stuk, open, onOpen, onSoort, onWeg, onInkort }: { stuk: Stu
       )}
     </li>
   )
-}
-
-// Een zip wordt in de browser uitgepakt; alleen pdf- en Word-bestanden gaan door. De rest wordt gemeld.
-async function pakUit(lijst: File[]): Promise<{ alle: File[]; overgeslagen: string[] }> {
-  const alle: File[] = []
-  const overgeslagen: string[] = []
-  const bruikbaar = (naam: string) => /\.(pdf|docx)$/i.test(naam)
-  for (const f of lijst) {
-    if (/\.zip$/i.test(f.name)) {
-      try {
-        const { unzipSync } = await import('fflate')
-        const inhoud = unzipSync(new Uint8Array(await f.arrayBuffer()))
-        for (const [pad, bytes] of Object.entries(inhoud)) {
-          const naam = utf8Naam(pad.split('/').pop() ?? '')
-          // Mappen, Mac-resten en leesmij-bestanden stilletjes overslaan.
-          if (!naam || pad.endsWith('/') || pad.startsWith('__MACOSX/') || naam.startsWith('.') || /\.(txt|md|ini|db)$/i.test(naam)) continue
-          if (bruikbaar(naam)) alle.push(new File([bytes as BlobPart], naam, { type: /\.pdf$/i.test(naam) ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }))
-          else overgeslagen.push(naam)
-        }
-      } catch {
-        overgeslagen.push(`${f.name} (zip kon niet worden uitgepakt)`)
-      }
-    } else if (bruikbaar(f.name)) alle.push(f)
-    else overgeslagen.push(f.name)
-  }
-  return { alle, overgeslagen }
-}
-
-// Zips zonder UTF-8-vlag (o.a. Linux, oudere Mac) geven namen als latin1; probeer ze als UTF-8 te lezen.
-function utf8Naam(naam: string): string {
-  if (![...naam].every((c) => c.charCodeAt(0) < 256) || !/[\u0080-\u00ff]/.test(naam)) return naam
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(naam, (c) => c.charCodeAt(0)))
-  } catch {
-    return naam
-  }
 }
