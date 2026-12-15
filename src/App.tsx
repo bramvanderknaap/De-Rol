@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import Stukken from './components/Stukken'
+import Griffie from './components/Griffie'
 import Termijnen from './components/Termijnen'
 import Dagvaarding from './components/Dagvaarding'
 import LegalPaceLogo from './components/LegalPaceLogo'
 
-type Tab = 'stukken' | 'dagvaarding' | 'termijnen'
+type Tab = 'griffie' | 'stukken' | 'dagvaarding' | 'termijnen'
 type Thema = 'licht' | 'donker'
 
 function huidigThema(): Thema {
@@ -62,7 +63,8 @@ function Installeer() {
 function leesTab(): Tab {
   if (location.hash === '#termijnen') return 'termijnen'
   if (location.hash === '#dagvaarding') return 'dagvaarding'
-  return 'stukken'
+  if (location.hash === '#stukken' || location.hash === '#advocaat') return 'stukken'
+  return 'griffie'
 }
 
 export default function App() {
@@ -75,7 +77,7 @@ export default function App() {
   }, [])
 
   function kies(t: Tab) {
-    history.replaceState(null, '', t === 'stukken' ? '#' : `#${t}`)
+    history.replaceState(null, '', t === 'griffie' ? location.pathname : `#${t}`)
     setTab(t)
   }
 
@@ -83,7 +85,7 @@ export default function App() {
     <div className="pagina">
       <header className="kop">
         <div className="kop-binnen">
-          <a className="merk" href="#" onClick={(e) => { e.preventDefault(); kies('stukken') }}>
+          <a className="merk" href="#" onClick={(e) => { e.preventDefault(); kies('griffie') }}>
             {/* Beeldmerk: een bef met de kraag van de toga. */}
             <svg viewBox="0 0 32 32" aria-hidden="true" className="merk-teken">
               <path d="M13.4 8.6h5.2l-.7 2.6h-3.8Z" />
@@ -94,7 +96,8 @@ export default function App() {
             <span className="merk-naam">De Rol</span>
           </a>
           <nav className="schakelaar" aria-label="Onderdelen">
-            <button aria-current={tab === 'stukken' ? 'page' : undefined} onClick={() => kies('stukken')}>Stukken<span className="breed"> controleren</span></button>
+            <button aria-current={tab === 'griffie' ? 'page' : undefined} onClick={() => kies('griffie')}>Griffie</button>
+            <button aria-current={tab === 'stukken' ? 'page' : undefined} onClick={() => kies('stukken')}>Advocaat</button>
             <button aria-current={tab === 'dagvaarding' ? 'page' : undefined} onClick={() => kies('dagvaarding')}>Dagvaarding</button>
             <button aria-current={tab === 'termijnen' ? 'page' : undefined} onClick={() => kies('termijnen')}>Termijnen</button>
           </nav>
@@ -102,7 +105,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="inhoud">{tab === 'stukken' ? <Stukken /> : tab === 'dagvaarding' ? <Dagvaarding /> : <Termijnen />}</main>
+      <main className="inhoud">{tab === 'griffie' ? <Griffie /> : tab === 'stukken' ? <Stukken /> : tab === 'dagvaarding' ? <Dagvaarding /> : <Termijnen />}</main>
 
       <footer className="voet">
         <Installeer />
@@ -111,7 +114,7 @@ export default function App() {
           <p className="voet-tekst">
             Gebaseerd op het{' '}
             <a href="https://www.rechtspraak.nl/binaries/_rts_1790839394209/content/assets/uit/lov/pr/lov-pr-civiele-dagvaardingszaken-rechtbanken-kanton-en-handel-2e-versie-1-juli-2026.pdf" target="_blank" rel="noreferrer">Landelijk procesreglement civiele dagvaardingszaken</a>
-            {' '}(1 juli 2026) en het Wetboek van Burgerlijke Rechtsvordering. De Rol is een hulpmiddel: de advocaat blijft verantwoordelijk voor wat wordt ingediend.
+            {' '}(1 juli 2026) en het Wetboek van Burgerlijke Rechtsvordering. De Rol is een hulpmiddel en vervangt geen eigen beoordeling.
           </p>
         </div>
       </footer>
