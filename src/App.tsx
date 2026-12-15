@@ -86,19 +86,16 @@ export default function App() {
       <header className="kop">
         <div className="kop-binnen">
           <a className="merk" href="#" onClick={(e) => { e.preventDefault(); kies('griffie') }}>
-            {/* Beeldmerk: een ouderwetse kaartenrol met adreskaartjes. */}
+            {/* Beeldmerk: een ouderwetse kaartenrol (vooraanzicht): adreskaartjes tussen twee draaiknoppen, op gebogen poten. */}
             <svg viewBox="0 0 32 32" aria-hidden="true" className="merk-teken">
-              <path d="M11.5 5.6c1.3-1.1 7.7-1.1 9 0" />
-              <path d="M10 8c1.8-1.5 10.2-1.5 12 0" />
-              <path d="M8.6 10.5c2.2-1.8 12.6-1.8 14.8 0" />
-              <rect x="8" y="10.5" width="16" height="11" rx="1.5" />
-              <path d="M14.5 21.5V20h3v1.5" />
-              <path d="M11 14.2h5M11 17.2h9" />
-              <path d="M6.8 16H8M24 16h1.2" />
-              <circle cx="5" cy="16" r="1.8" />
-              <circle cx="27" cy="16" r="1.8" />
-              <path d="M5 17.8V23M27 17.8V23" />
-              <path d="M3.5 23h25a.5.5 0 0 1 .5.5v1.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-1.5a.5.5 0 0 1 .5-.5Z" />
+              <path d="M10.5 9V6.5a1.5 1.5 0 0 1 1.5-1.5h8a1.5 1.5 0 0 1 1.5 1.5V9" />
+              <path d="M9.2 9.3V8.4a1.4 1.4 0 0 1 1.4-1.4h10.8a1.4 1.4 0 0 1 1.4 1.4v.9" />
+              <rect className="vul" x="7.5" y="9.3" width="17" height="12.2" rx="1.3" />
+              <path d="M10.5 13.6h7M10.5 17.2h11" />
+              <circle className="knop-vul" cx="4.4" cy="15.4" r="2.4" />
+              <circle className="knop-vul" cx="27.6" cy="15.4" r="2.4" />
+              <path d="M6.8 15.4h.7M24.5 15.4h.7" />
+              <path d="M4.6 17.8c.4 3 1.3 6 2.9 8.7M27.4 17.8c-.4 3-1.3 6-2.9 8.7" />
             </svg>
             <span className="merk-naam">De Rol</span>
           </a>
