@@ -86,12 +86,19 @@ export default function App() {
       <header className="kop">
         <div className="kop-binnen">
           <a className="merk" href="#" onClick={(e) => { e.preventDefault(); kies('griffie') }}>
-            {/* Beeldmerk: een bef met de kraag van de toga. */}
+            {/* Beeldmerk: een ouderwetse kaartenrol met adreskaartjes. */}
             <svg viewBox="0 0 32 32" aria-hidden="true" className="merk-teken">
-              <path d="M13.4 8.6h5.2l-.7 2.6h-3.8Z" />
-              <path d="M15.2 11.2h-2.6l-1.5 16.3h3.6Z" />
-              <path d="M16.8 11.2h2.6l1.5 16.3h-3.6Z" />
-              <path d="M9 5.5c1.6 1.8 3.2 3 4.4 3.1M23 5.5c-1.6 1.8-3.2 3-4.4 3.1" />
+              <path d="M11.5 5.6c1.3-1.1 7.7-1.1 9 0" />
+              <path d="M10 8c1.8-1.5 10.2-1.5 12 0" />
+              <path d="M8.6 10.5c2.2-1.8 12.6-1.8 14.8 0" />
+              <rect x="8" y="10.5" width="16" height="11" rx="1.5" />
+              <path d="M14.5 21.5V20h3v1.5" />
+              <path d="M11 14.2h5M11 17.2h9" />
+              <path d="M6.8 16H8M24 16h1.2" />
+              <circle cx="5" cy="16" r="1.8" />
+              <circle cx="27" cy="16" r="1.8" />
+              <path d="M5 17.8V23M27 17.8V23" />
+              <path d="M3.5 23h25a.5.5 0 0 1 .5.5v1.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-1.5a.5.5 0 0 1 .5-.5Z" />
             </svg>
             <span className="merk-naam">De Rol</span>
           </a>
