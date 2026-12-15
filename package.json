@@ -16,6 +16,8 @@
     "@cantoo/pdf-lib": "^2.11.1",
     "@fontsource-variable/inter": "^5.3.1",
     "@fontsource/arvo": "^5.3.1",
+    "@fontsource/martel": "^5.3.1",
+    "@fontsource/nunito-sans": "^5.3.1",
     "@tesseract.js-data/nld": "^1.0.0",
     "fflate": "^0.8.4",
     "pdfjs-dist": "^5.7.284",
