@@ -86,31 +86,12 @@ export default function App() {
       <header className="kop">
         <div className="kop-binnen">
           <a className="merk" href="#" onClick={(e) => { e.preventDefault(); kies('griffie') }}>
-            {/* Beeldmerk: een ouderwetse kaartenrol: waaier van adreskaarten met tabs, draaiknoppen en gebogen poten. */}
-            <svg viewBox="0 0 64 64" aria-hidden="true" className="merk-teken">
-              <path className="vul" d="M24.5 30V10.8q0-0.9 0.9-0.9H36l.6-1.6h3.6l.6 1.6H38.6q0.9 0 0.9 0.9V30Z" />
-              <path className="vul" d="M23.25 30V12.9q0-0.9 0.9-0.9H39.85q0.9 0 0.9 0.9V30Z" />
-              <path className="vul" d="M22.0 30V15.0q0-0.9 0.9-0.9H22l.6-1.6h3.6l.6 1.6H41.1q0.9 0 0.9 0.9V30Z" />
-              <path className="vul" d="M20.75 30V17.099999999999998q0-0.9 0.9-0.9H42.35q0.9 0 0.9 0.9V30Z" />
-              <path className="vul" d="M19.5 30V19.2q0-0.9 0.9-0.9H39l.6-1.6h3.6l.6 1.6H43.6q0.9 0 0.9 0.9V30Z" />
-              <path className="vul" d="M18.25 30V21.299999999999997q0-0.9 0.9-0.9H44.85q0.9 0 0.9 0.9V30Z" />
-              <path className="vul" d="M17.0 30V23.4q0-0.9 0.9-0.9H27l.6-1.6h3.6l.6 1.6H46.1q0.9 0 0.9 0.9V30Z" />
-              <path className="vul" d="M22.6 36V49.300000000000004q0 0.9 0.9 0.9H40.5q0.9 0 0.9-0.9V36Z" />
-              <path className="vul" d="M21.2 36V47.4q0 0.9 0.9 0.9H41.9q0.9 0 0.9-0.9V36Z" />
-              <path className="vul" d="M19.8 36V45.5q0 0.9 0.9 0.9H43.300000000000004q0.9 0 0.9-0.9V36Z" />
-              <path className="vul" d="M18.4 36V43.6q0 0.9 0.9 0.9H44.7q0.9 0 0.9-0.9V36Z" />
-              <path className="vul" d="M17.0 36V41.7q0 0.9 0.9 0.9H46.1q0.9 0 0.9-0.9V36Z" />
-              <rect className="vul" x="16" y="24" width="32" height="17" rx="1" />
-              <path d="M20 29h10M20 32.5h22M20 36h16" />
-              <path d="M12.7 32.5H16M48 32.5h3.3" />
-              <ellipse className="vul" cx="8.5" cy="32.5" rx="4.2" ry="5.6" />
-              <ellipse cx="8.5" cy="32.5" rx="1.7" ry="2.3" />
-              <path d="M5.4 30.2h1.2M10.4 30.2h1.2M5.4 34.8h1.2M10.4 34.8h1.2" />
-              <ellipse className="vul" cx="55.5" cy="32.5" rx="4.2" ry="5.6" />
-              <ellipse cx="55.5" cy="32.5" rx="1.7" ry="2.3" />
-              <path d="M52.4 30.2h1.2M57.4 30.2h1.2M52.4 34.8h1.2M57.4 34.8h1.2" />
-              <path d="M9 38.1c.4 7 2.2 13.4 5.8 19.4M55 38.1c-.4 7-2.2 13.4-5.8 19.4" />
-              <path d="M12.6 57.6h4.4M47 57.6h4.4" />
+            {/* Beeldmerk: een procesdossier (map met tabblad en stukken). */}
+            <svg viewBox="0 0 32 32" aria-hidden="true" className="merk-teken">
+              <path d="M4.5 9V7a1.5 1.5 0 0 1 1.5-1.5h6l2 2.5h12a1.5 1.5 0 0 1 1.5 1.5V11" />
+              <path d="M8 11V9.5h17V11" />
+              <path d="M3.5 11h25l-1.6 14.2a1.5 1.5 0 0 1-1.5 1.3H6.6a1.5 1.5 0 0 1-1.5-1.3Z" />
+              <path d="M11 18h10" />
             </svg>
             <span className="merk-naam">De Rol</span>
           </a>
